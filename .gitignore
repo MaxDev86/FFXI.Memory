@@ -1,0 +1,29 @@
+# Build output
+bin/
+obj/
+[Dd]ebug/
+[Rr]elease/
+[Bb]uild/
+
+# Visual Studio / IDE
+.vs/
+*.user
+*.suo
+*.userosscache
+*.sln.docstates
+
+# Compiled artifacts (never commit binaries; the original proprietary
+# EliteMMO.API.dll must never be redistributed from this repo)
+*.dll
+*.exe
+*.pdb
+
+# Test / tool run output
+test/SmokeTest.log
+
+# Internal reverse-engineering utilities (kept locally, not published)
+tools/
+
+# OS junk
+Thumbs.db
+Desktop.ini

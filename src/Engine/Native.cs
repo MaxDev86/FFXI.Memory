@@ -1,0 +1,1026 @@
+// Native: managed replacement entry points for the former P/Invoke surface of
+// FFXI.Memory. Each method keeps the exact signature of the original
+// [DllImport("EliteAPI.dll")] extern.
+//
+// Data comes from live game-memory readers (DataSources.cs) wherever a
+// current-client source is known (see docs/maps.md). Getters whose native
+// source chains could not be located on the current client return the same
+// safe defaults the v8 patch stack produced (documented per method).
+using System;
+using System.Collections.Generic;
+using System.Runtime.InteropServices;
+using System.Text;
+
+namespace FFXI.Memory.Engine
+{
+    internal static class Native
+    {
+        // ---------- instance management ----------
+
+        private static Instance Get(IntPtr apiObject)
+        {
+            if (apiObject == IntPtr.Zero) return null;
+            try { return GCHandle.FromIntPtr(apiObject).Target as Instance; }
+            catch { return null; }
+        }
+
+        public static IntPtr CreateInstance(int processId)
+        {
+            GameMemory mem = GameMemory.Attach(processId);
+            if (mem == null) return IntPtr.Zero;
+            return GCHandle.ToIntPtr(GCHandle.Alloc(new Instance(mem)));
+        }
+
+        public static bool Reinitialize(IntPtr apiObject, int processId)
+        {
+            if (apiObject == IntPtr.Zero) return false;
+            GameMemory mem = GameMemory.Attach(processId);
+            if (mem == null) return false;
+            try
+            {
+                var h = GCHandle.FromIntPtr(apiObject);
+                var old = h.Target as Instance;
+                if (old != null) old.Dispose();
+                h.Target = new Instance(mem);
+                return true;
+            }
+            catch { return false; }
+        }
+
+        public static void DeleteInstance(IntPtr apiObject)
+        {
+            if (apiObject == IntPtr.Zero) return;
+            try
+            {
+                var h = GCHandle.FromIntPtr(apiObject);
+                var inst = h.Target as Instance;
+                if (inst != null) inst.Dispose();
+                h.Free();
+            }
+            catch { }
+        }
+
+        // ---------- auction house (inert by design - listings live in a packed TRANS blob; no consumer; use Menu API for AH navigation) ----------
+
+        public static int GetAHItemCountLoaded(IntPtr apiObject) { return 0; }
+        public static int GetAHItemCount(IntPtr apiObject) { return 0; }
+        public static bool IsAHDoneLoadingItems(IntPtr apiObject) { return true; }
+        public static bool GetAHItemIds(IntPtr apiObject, byte[] lpBuffer) { return false; }
+
+        // ---------- auto follow (live-verified on current client; see docs/maps.md) ----------
+        // v8 layout recovered from native disasm; current-client structs located by
+        // toggling /follow in game: state struct at gb+0x489108 (flag byte +0x29,
+        // targetIndex +0x04, targetId +0x08, followIndex +0x20, followId +0x24) and
+        // destination coords struct at gb+0x48712C (X/Y/Z floats at +0x0C/10/14).
+
+        private static byte[] FollowState(IntPtr apiObject)
+        {
+            Instance inst = Get(apiObject);
+            return inst == null ? null : DataSources.ReadFollowState(inst);
+        }
+
+        public static bool IsAutoFollowing(IntPtr apiObject)
+        {
+            byte[] s = FollowState(apiObject);
+            return s != null && s[0x29] != 0;
+        }
+
+        public static uint GetAutoFollowTargetIndex(IntPtr apiObject)
+        {
+            byte[] s = FollowState(apiObject);
+            return s == null ? 0 : BitConverter.ToUInt32(s, 0x04);
+        }
+
+        public static uint GetAutoFollowTargetId(IntPtr apiObject)
+        {
+            byte[] s = FollowState(apiObject);
+            return s == null ? 0 : BitConverter.ToUInt32(s, 0x08);
+        }
+
+        public static uint GetAutoFollowFollowIndex(IntPtr apiObject)
+        {
+            byte[] s = FollowState(apiObject);
+            return s == null ? 0 : BitConverter.ToUInt32(s, 0x20);
+        }
+
+        public static uint GetAutoFollowFollowId(IntPtr apiObject)
+        {
+            byte[] s = FollowState(apiObject);
+            return s == null ? 0 : BitConverter.ToUInt32(s, 0x24);
+        }
+
+        public static bool SetAutoFollowInfo(IntPtr apiObject, uint tIndex, uint tId, uint fIndex, uint fId)
+        {
+            Instance inst = Get(apiObject);
+            if (inst == null) return false;
+            uint a = DataSources.FollowStateAddr(inst);
+            bool ok = inst.Mem.Write32(a + 0x04, tIndex);
+            ok &= inst.Mem.Write32(a + 0x08, tId);
+            ok &= inst.Mem.Write32(a + 0x20, fIndex);
+            ok &= inst.Mem.Write32(a + 0x24, fId);
+            return ok;
+        }
+
+        public static bool SetAutoFollowCoords(IntPtr apiObject, float fX, float fY, float fZ)
+        {
+            Instance inst = Get(apiObject);
+            if (inst == null) return false;
+            uint a = DataSources.FollowDestAddr(inst);
+            bool ok = inst.Mem.Write(a + 0x0C, BitConverter.GetBytes(fX));
+            ok &= inst.Mem.Write(a + 0x10, BitConverter.GetBytes(fY));
+            ok &= inst.Mem.Write(a + 0x14, BitConverter.GetBytes(fZ));
+            return ok;
+        }
+
+        public static bool SetAutoFollow(IntPtr apiObject, bool follow)
+        {
+            Instance inst = Get(apiObject);
+            if (inst == null) return false;
+            return inst.Mem.Write(DataSources.FollowStateAddr(inst) + 0x29, new byte[] { follow ? (byte)1 : (byte)0 });
+        }
+
+        // ---------- cast bar (live-verified 2026-11-13, Stoneskin cast polls) ----------
+        // The cast bar is the "gauge" UI element. Static slot Fx+0x579334 points at its
+        // element record; +0x1C = fill ratio float: ramps ~0.05 -> 1.00 during a cast and
+        // reads exactly 1.0 when idle (matches CurePlease's while (Percent < 1) wait loop).
+
+        private static float ReadCastBarRatio(IntPtr apiObject)
+        {
+            var inst = Get(apiObject);
+            if (inst == null) return 1f;
+            uint elem = inst.Mem.Read32(inst.Mem.FxBase + 0x579334);
+            if (elem == 0) return 1f;
+            byte[] b = inst.Mem.Read(elem + 0x1C, 4);
+            if (b == null) return 1f;
+            float v = BitConverter.ToSingle(b, 0);
+            if (v < 0f || v > 1f || float.IsNaN(v)) return 1f;
+            return v;
+        }
+
+        public static float GetCastBarMax(IntPtr apiObject) { return 1f; }
+        public static float GetCastBarCount(IntPtr apiObject) { return ReadCastBarRatio(apiObject); }
+        public static float GetCastBarPercent(IntPtr apiObject) { return ReadCastBarRatio(apiObject); }
+
+        // ---------- chat (built-in UDP feed, replaces EliteFeed.exe) ----------
+
+        public static int GetChatLineCount(IntPtr apiObject)
+        {
+            var inst = Get(apiObject);
+            return inst != null ? Chat.GetChatLineCount(inst) : 0;
+        }
+
+        public static bool GetChatLineRaw(IntPtr apiObject, int index, byte[] buffer, int size)
+        {
+            var inst = Get(apiObject);
+            return inst != null && Chat.GetChatLineRaw(inst, index, buffer, size);
+        }
+
+        // ---------- craft menu (inert) ----------
+
+        public static bool IsCraftMenuOpen(IntPtr apiObject) { return false; }
+        public static ushort GetCraftItemId(IntPtr apiObject, int index) { return 0; }
+        public static byte GetCraftItemIndex(IntPtr apiObject, int index) { return 0; }
+        public static byte GetCraftItemCount(IntPtr apiObject, int index) { return 0; }
+        public static bool SetCraftItem(IntPtr apiObject, int index, ushort itemId, byte itemIndex, byte itemCount) { return false; }
+        public static bool IsCrafting(IntPtr apiObject) { return false; }
+
+        // ---------- dialog (inert) ----------
+
+        public static int GetDialogId(IntPtr apiObject) { return 0; }
+        public static int GetDialogOptionCount(IntPtr apiObject) { return 0; }
+        public static ushort GetDialogIndex(IntPtr apiObject) { return 0; }
+        public static bool GetDialogString(IntPtr apiObject, byte[] lpBuffer, int size) { return false; }
+
+        // ---------- entity ----------
+
+        public static int GetPlayerIndex(IntPtr apiObject)
+        {
+            var inst = Get(apiObject);
+            return inst != null ? (int)inst.OwnIndex : 0;
+        }
+
+        public static bool GetEntity(IntPtr apiObject, int index, byte[] lpBuffer)
+        {
+            var inst = Get(apiObject);
+            if (inst == null || lpBuffer == null) return false;
+            byte[] ent = DataSources.ReadEntity(inst, index);
+            if (ent == null) return false;
+            byte[] o = DataSources.BuildEntityOut(ent);
+            Array.Copy(o, lpBuffer, Math.Min(o.Length, lpBuffer.Length));
+            return true;
+        }
+
+        public static int GetEntityPointer(IntPtr apiObject, int index)
+        {
+            var inst = Get(apiObject);
+            return inst != null ? (int)DataSources.EntityPtr(inst, index) : 0;
+        }
+
+        public static bool GetEntityData(IntPtr apiObject, int index, int offset, byte[] lpBuffer, int size)
+        {
+            var inst = Get(apiObject);
+            if (inst == null || lpBuffer == null || offset < 0 || size <= 0) return false;
+            uint e = DataSources.EntityPtr(inst, index);
+            if (e == 0) return false;
+            byte[] b = inst.Mem.Read(e + (uint)offset, size);
+            if (b == null) return false;
+            Array.Copy(b, lpBuffer, Math.Min(b.Length, lpBuffer.Length));
+            return true;
+        }
+
+        public static bool SetEntityData(IntPtr apiObject, int index, int offset, byte[] lpBuffer, int size)
+        {
+            var inst = Get(apiObject);
+            if (inst == null || lpBuffer == null || offset < 0 || size <= 0 || size > lpBuffer.Length) return false;
+            uint e = DataSources.EntityPtr(inst, index);
+            if (e == 0) return false;
+            var b = new byte[size];
+            Array.Copy(lpBuffer, b, size);
+            return inst.Mem.Write(e + (uint)offset, b);
+        }
+
+        public static bool SetSpeed(IntPtr apiObject, int index, float speed)
+        {
+            var inst = Get(apiObject);
+            return inst != null && DataSources.WriteEntityFloat(inst, index, 0x15C, speed);
+        }
+
+        public static bool SetStatus(IntPtr apiObject, int index, uint status)
+        {
+            var inst = Get(apiObject);
+            return inst != null && DataSources.WriteEntityU32(inst, index, 0x16C, status);
+        }
+
+        public static bool SetRace(IntPtr apiObject, int index, byte raceId)
+        {
+            return false; // TODO: race source offset unknown (computed field, see docs/maps.md)
+        }
+
+        public static bool SetFace(IntPtr apiObject, int index, ushort faceId)
+        {
+            var inst = Get(apiObject);
+            return inst != null && DataSources.WriteEntityU16(inst, index, 0xFC, faceId);
+        }
+
+        public static bool SetHead(IntPtr apiObject, int index, ushort headId)
+        {
+            var inst = Get(apiObject);
+            return inst != null && DataSources.WriteEntityU16(inst, index, 0xFE, headId);
+        }
+
+        public static bool SetBody(IntPtr apiObject, int index, ushort bodyId)
+        {
+            var inst = Get(apiObject);
+            return inst != null && DataSources.WriteEntityU16(inst, index, 0x100, bodyId);
+        }
+
+        public static bool SetHands(IntPtr apiObject, int index, ushort handsId)
+        {
+            var inst = Get(apiObject);
+            return inst != null && DataSources.WriteEntityU16(inst, index, 0x102, handsId);
+        }
+
+        public static bool SetLegs(IntPtr apiObject, int index, ushort legsId)
+        {
+            var inst = Get(apiObject);
+            return inst != null && DataSources.WriteEntityU16(inst, index, 0x104, legsId);
+        }
+
+        public static bool SetFeet(IntPtr apiObject, int index, ushort feetId)
+        {
+            var inst = Get(apiObject);
+            return inst != null && DataSources.WriteEntityU16(inst, index, 0x106, feetId);
+        }
+
+        public static bool SetMain(IntPtr apiObject, int index, ushort mainId)
+        {
+            var inst = Get(apiObject);
+            return inst != null && DataSources.WriteEntityU16(inst, index, 0x108, mainId);
+        }
+
+        public static bool SetSub(IntPtr apiObject, int index, ushort subId)
+        {
+            var inst = Get(apiObject);
+            return inst != null && DataSources.WriteEntityU16(inst, index, 0x10A, subId);
+        }
+
+        public static bool SetRanged(IntPtr apiObject, int index, ushort rangedId)
+        {
+            var inst = Get(apiObject);
+            return inst != null && DataSources.WriteEntityU16(inst, index, 0x10C, rangedId);
+        }
+
+        public static bool SetModelSize(IntPtr apiObject, int index, float size)
+        {
+            var inst = Get(apiObject);
+            return inst != null && DataSources.WriteEntityFloat(inst, index, 0x204, size);
+        }
+
+        public static bool SetCostumeId(IntPtr apiObject, int index, ushort costumeId)
+        {
+            var inst = Get(apiObject);
+            return inst != null && DataSources.WriteEntityU16(inst, index, 0x166, costumeId);
+        }
+
+        public static bool SetRenderFlag00(IntPtr apiObject, int index, uint flag)
+        {
+            var inst = Get(apiObject);
+            return inst != null && DataSources.WriteEntityU32(inst, index, 0x120, flag);
+        }
+
+        public static bool SetRenderFlag01(IntPtr apiObject, int index, uint flag)
+        {
+            var inst = Get(apiObject);
+            return inst != null && DataSources.WriteEntityU32(inst, index, 0x124, flag);
+        }
+
+        public static bool SetRenderFlag02(IntPtr apiObject, int index, uint flag)
+        {
+            var inst = Get(apiObject);
+            return inst != null && DataSources.WriteEntityU32(inst, index, 0x128, flag);
+        }
+
+        public static bool SetRenderFlag03(IntPtr apiObject, int index, uint flag)
+        {
+            var inst = Get(apiObject);
+            return inst != null && DataSources.WriteEntityU32(inst, index, 0x12C, flag);
+        }
+
+        public static bool SetRenderFlag04(IntPtr apiObject, int index, uint flag)
+        {
+            var inst = Get(apiObject);
+            return inst != null && DataSources.WriteEntityU32(inst, index, 0x130, flag);
+        }
+
+        public static bool SetActionTimer1(IntPtr apiObject, int index, ushort timer)
+        {
+            var inst = Get(apiObject);
+            return inst != null && DataSources.WriteEntityU16(inst, index, 0x11C, timer);
+        }
+
+        public static bool SetActionTimer2(IntPtr apiObject, int index, ushort timer)
+        {
+            var inst = Get(apiObject);
+            return inst != null && DataSources.WriteEntityU16(inst, index, 0x11E, timer);
+        }
+
+        public static bool SetFishingTimer(IntPtr apiObject, int index, ushort timer)
+        {
+            var inst = Get(apiObject);
+            return inst != null && DataSources.WriteEntityU16(inst, index, 0x1DC, timer);
+        }
+
+        public static bool SetXPosition(IntPtr apiObject, int index, float pos)
+        {
+            var inst = Get(apiObject);
+            return inst != null && DataSources.WritePositionFloat(inst, index, 0x48, pos);
+        }
+
+        public static bool SetYPosition(IntPtr apiObject, int index, float pos)
+        {
+            var inst = Get(apiObject);
+            return inst != null && DataSources.WritePositionFloat(inst, index, 0x4C, pos);
+        }
+
+        public static bool SetZPosition(IntPtr apiObject, int index, float pos)
+        {
+            var inst = Get(apiObject);
+            return inst != null && DataSources.WritePositionFloat(inst, index, 0x50, pos);
+        }
+
+        public static bool SetHPosition(IntPtr apiObject, int index, float pos)
+        {
+            var inst = Get(apiObject);
+            return inst != null && DataSources.WritePositionFloat(inst, index, 0x54, pos);
+        }
+
+        // ---------- fish ----------
+        // HasFishOnLine is derived from the player entity status (E+0x16C), live-verified
+        // 2026-11-13 via FishWatch during real catches: 57 = fish on the hook (the whole
+        // fight happens in this state for small fish), 51/52/53 = rod held left/center/right.
+        //
+        // GetFishFightTime: the client runs the fishing minigame as a state machine on the
+        // player entity object (mode at E+0x170 mirrors the fishing status; per-fight time
+        // limit word at E+0x1EA is set to 0x708=1800 ticks when the fight starts). The
+        // per-fight elapsed frame counter is the global dword at Fx+0x4890A8: the state
+        // machine zeroes it at fight start (write site FFXiMain+0x88261 in the Nov-2025
+        // client) and increments it once per update tick (~30/s) while the fight runs,
+        // freezing at catch/escape. Live-verified 2026-11-13 across 10+ fights (Lik and
+        // small fish): ~30 ticks per wall-clock second, e.g. 258 ticks for an 8.6s fight.
+        //
+        // GetFishStamina/MaxStamina/FishId1-4/FightFish/SetFishStamina: NOT IMPLEMENTED.
+        // Extensive hunt (static-image diffing, heap snapshot intersection, gauge-element
+        // table sweep, fsh0-fsh9 UI element dumps, state-machine disassembly) did not
+        // locate a client-side fish stamina or fish id field on the current client; the
+        // server-to-client fish parameter packet (0x0115) carries no item id, so fish
+        // identity is server-side until the catch message. Stamina is drawn on screen so
+        // it exists somewhere client-side, but its storage was not found.
+
+        private static uint ReadOwnEntityStatus(Instance inst)
+        {
+            byte[] b = inst.Mem.Read(inst.Mem.FxBase + Instance.PARTY_BLOCK + 0x1C, 4);
+            if (b == null) return 0;
+            uint ownIdx = BitConverter.ToUInt32(b, 0);
+            if (ownIdx == 0 || ownIdx >= 4096) return 0;
+            uint e = DataSources.EntityPtr(inst, (int)ownIdx);
+            if (e == 0) return 0;
+            byte[] s = inst.Mem.Read(e + 0x16C, 4);
+            return s == null ? 0 : BitConverter.ToUInt32(s, 0);
+        }
+
+        public static bool HasFishOnLine(IntPtr apiObject)
+        {
+            var inst = Get(apiObject);
+            if (inst == null) return false;
+            uint st = ReadOwnEntityStatus(inst);
+            return st == 57 || (st >= 51 && st <= 53);
+        }
+        public static int GetFishStamina(IntPtr apiObject) { return 0; }
+        public static bool SetFishStamina(IntPtr apiObject, int stamina) { return false; }
+        public static int GetFishMaxStamina(IntPtr apiObject) { return 0; }
+        public static short GetFishFightTime(IntPtr apiObject)
+        {
+            var inst = Get(apiObject);
+            if (inst == null) return 0;
+            return (short)(inst.Mem.Read32(inst.Mem.FxBase + 0x4890A8) & 0x7FFF);
+        }
+        public static bool SetFishFightTime(IntPtr apiObject, short time) { return false; }
+        public static int GetFishId1(IntPtr apiObject) { return 0; }
+        public static int GetFishId2(IntPtr apiObject) { return 0; }
+        public static int GetFishId3(IntPtr apiObject) { return 0; }
+        public static int GetFishId4(IntPtr apiObject) { return 0; }
+        public static bool FightFish(IntPtr apiObject) { return false; }
+
+        // ---------- inventory (LuaCore bags) ----------
+
+        public static int GetContainerCount(IntPtr apiObject, int containerId)
+        {
+            var inst = Get(apiObject);
+            if (inst == null) return 0;
+            return DataSources.ContainerCount(DataSources.ReadBags(inst), containerId);
+        }
+
+        public static int GetContainerMaxCount(IntPtr apiObject, int containerId)
+        {
+            var inst = Get(apiObject);
+            if (inst == null) return 0;
+            return DataSources.BagEnabled(DataSources.ReadBags(inst), containerId) ? DataSources.SLOT_COUNT : 0;
+        }
+
+        public static bool GetContainerItem(IntPtr apiObject, int containerId, int itemIndex, byte[] lpBuffer)
+        {
+            var inst = Get(apiObject);
+            if (inst == null || lpBuffer == null) return false;
+            byte[] bags = DataSources.ReadBags(inst);
+            if (!DataSources.BagEnabled(bags, containerId)) return false;
+            byte[] o = DataSources.BuildContainerItem(bags, containerId, itemIndex);
+            Array.Copy(o, lpBuffer, Math.Min(o.Length, lpBuffer.Length));
+            return true;
+        }
+
+        public static bool GetEquippedItem(IntPtr apiObject, int slotId, byte[] lpBuffer)
+        {
+            return false; // TODO: equipment-slot source not located on current client
+        }
+
+        public static bool SetBazaarPrice(IntPtr apiObject, int price) { return false; }
+        public static uint GetSelectedItemName(IntPtr apiObject, StringBuilder lpBuffer, int nSize) { return 0; }
+        public static uint GetSelectedItemId(IntPtr apiObject) { return 0; }
+        public static uint GetSelectedItemIndex(IntPtr apiObject) { return 0; }
+        public static uint GetShopItemCount(IntPtr apiObject) { return 0; }
+        public static void SetShopItemCount(IntPtr apiObject, byte value) { }
+        public static uint GetShopItemCountMax(IntPtr apiObject) { return 0; }
+
+        // ---------- menu (live-verified 2026-11-12: static ptr -> per-open menu object) ----------
+
+        public static bool IsMenuOpen(IntPtr apiObject)
+        {
+            var inst = Get(apiObject);
+            return inst != null && inst.MenuObject != 0;
+        }
+
+        public static int GetMenuItemsCount(IntPtr apiObject)
+        {
+            var inst = Get(apiObject);
+            uint m = inst != null ? inst.MenuObject : 0;
+            if (m == 0) return 0;
+            byte[] b = inst.Mem.Read(m + 0x58, 2);
+            return b != null ? BitConverter.ToUInt16(b, 0) : 0;
+        }
+
+        public static int GetMenuIndex(IntPtr apiObject)
+        {
+            var inst = Get(apiObject);
+            uint m = inst != null ? inst.MenuObject : 0;
+            if (m == 0) return 0;
+            byte[] b = inst.Mem.Read(m + 0x4C, 2);
+            return b != null ? BitConverter.ToUInt16(b, 0) : 0; // 1-based
+        }
+
+        public static bool SetMenuIndex(IntPtr apiObject, int index)
+        {
+            var inst = Get(apiObject);
+            uint m = inst != null ? inst.MenuObject : 0;
+            if (m == 0 || index < 0 || index > 0xFFFF) return false;
+            return inst.Mem.Write(m + 0x4C, BitConverter.GetBytes((ushort)index));
+        }
+
+        public static bool GetMenuName(IntPtr apiObject, byte[] lpBuffer, int size)
+        {
+            var inst = Get(apiObject);
+            uint m = inst != null ? inst.MenuObject : 0;
+            if (m == 0) return false;
+            uint sub = inst.Mem.Read32(m + 0x04);
+            if (sub == 0) return false;
+            return DataSources.ReadCString(inst, sub + 0x46, lpBuffer, size);
+        }
+
+        // Dialog title/help text (live-verified 2026-11-13 with the revival dialog):
+        // the current client keeps dialog strings in pooled text elements; two fixed
+        // .data slots point at the active dialog's elements.
+        //   Fx+0x579638 -> title element: records at +0x20 stride 0x18 {hash,id,flag,ptr},
+        //                  the record with flag==1 holds ptr -> cstring (e.g. "Revival").
+        //   Fx+0x5793B0 -> help element:  +0x68 -> ptr -> cstring (e.g. "Accept revival.").
+        // Slots go stale when no dialog is open; callers gate on IsMenuOpen.
+        public static bool GetMenuHelpName(IntPtr apiObject, byte[] lpBuffer, int size)
+        {
+            var inst = Get(apiObject);
+            if (inst == null) return false;
+            uint elem = inst.Mem.Read32(inst.Mem.FxBase + 0x579638);
+            if (elem == 0) return false;
+            for (uint rec = elem + 0x20; rec < elem + 0x20 + 24 * 0x18; rec += 0x18)
+            {
+                byte[] b = inst.Mem.Read(rec, 0x10);
+                if (b == null) return false;
+                uint hash = BitConverter.ToUInt32(b, 0x00);
+                uint id = BitConverter.ToUInt32(b, 0x04);
+                uint flag = BitConverter.ToUInt32(b, 0x08);
+                uint p = BitConverter.ToUInt32(b, 0x0C);
+                if (hash == 0 && id == 0 && flag == 0 && p == 0) break; // end of list
+                // NB: non-string separator records sit in the list (id not 0x80xxxxxx) - skip, don't stop
+                if (flag == 1 && p != 0)
+                    return DataSources.ReadCString(inst, p, lpBuffer, size);
+            }
+            return false;
+        }
+
+        public static bool GetMenuHelpString(IntPtr apiObject, byte[] lpBuffer, int size)
+        {
+            var inst = Get(apiObject);
+            if (inst == null) return false;
+            uint elem = inst.Mem.Read32(inst.Mem.FxBase + 0x5793B0);
+            if (elem == 0) return false;
+            uint p = inst.Mem.Read32(elem + 0x68);
+            if (p == 0) return false;
+            return DataSources.ReadCString(inst, p, lpBuffer, size);
+        }
+
+        // ---------- party / player ----------
+
+        public static bool GetAllianceInfo(IntPtr apiObject, byte[] lpBuffer)
+        {
+            var inst = Get(apiObject);
+            if (inst == null || lpBuffer == null || lpBuffer.Length < 19) return false;
+            uint a = inst.AllianceStruct;
+            byte[] b = a != 0 ? inst.Mem.Read(a, 0x18) : null;
+            if (b == null) return false;
+            Array.Copy(b, 0x00, lpBuffer, 0x00, 4);   // AllianceLeaderId
+            Array.Copy(b, 0x04, lpBuffer, 0x04, 4);   // Party0LeaderId
+            Array.Copy(b, 0x08, lpBuffer, 0x08, 4);   // Party1LeaderId
+            Array.Copy(b, 0x0C, lpBuffer, 0x0C, 4);   // Party2LeaderId
+            // Visible/count bytes in the alliance struct read 0 on the current client
+            // even with a full party, so derive them from the live party block instead.
+            byte[] party = DataSources.ReadPartyBlock(inst);
+            for (int p = 0; p < 3; p++)
+            {
+                int count = 0;
+                if (party != null)
+                {
+                    for (int i = p * 6; i < p * 6 + 6; i++)
+                    {
+                        int rec = 0x04 + i * DataSources.PARTY_RECORD;
+                        if (rec + 0x77 <= party.Length && party[rec + 0x76] != 0) count++;
+                    }
+                }
+                bool hasLeader = BitConverter.ToUInt32(b, 0x04 + p * 4) != 0;
+                lpBuffer[0x10 + p] = (byte)((count > 0 || hasLeader) ? 1 : 0);   // PartyNVisible
+                lpBuffer[0x13 + p] = (byte)count;                                // PartyNCount
+            }
+            return true;
+        }
+
+        public static bool GetPartyMembers(IntPtr apiObject, byte[] lpBuffer)
+        {
+            var inst = Get(apiObject);
+            if (inst == null || lpBuffer == null) return false;
+            byte[] block = DataSources.ReadPartyBlock(inst);
+            if (block == null) return false;
+            for (int i = 0; i < DataSources.PARTY_COUNT; i++)
+                DataSources.BuildPartyMember(block, i, lpBuffer, i * 56);
+            return true;
+        }
+
+        public static bool GetPlayerInfo(IntPtr apiObject, byte[] lpBuffer)
+        {
+            var inst = Get(apiObject);
+            if (inst == null || lpBuffer == null) return false;
+            byte[] pb = inst.ReadPlayer();
+            if (pb == null) return false;
+            byte[] o = DataSources.BuildPlayerInfo(pb);
+            byte[] s = inst.Mem.Read(inst.Mem.FxBase + Instance.STATS_BLOCK, 0x438);
+            DataSources.OverlayPlayerStats(o, pb, s);
+            Array.Copy(o, lpBuffer, Math.Min(o.Length, lpBuffer.Length));
+            return true;
+        }
+
+        public static int GetPlayerZone(IntPtr apiObject)
+        {
+            var inst = Get(apiObject);
+            return inst != null ? DataSources.ReadZone(inst) : 0;
+        }
+
+        // Camera zoom float at Fx+0x456F2C (camera struct Fx+0x456EC0):
+        // 0.0 = third person fully zoomed out .. 8.0 = first person fully in
+        // (live-verified 2026-11-13 by zoom toggle; camera distance float at +0x68
+        // of the same struct reads ~1.75 third / ~0.25 first). Old DLL returned a
+        // 0/1 byte, so the getter normalizes to 0=third / 1=first.
+        public static int GetPlayerViewMode(IntPtr apiObject)
+        {
+            var inst = Get(apiObject);
+            if (inst == null) return 0;
+            byte[] b = inst.Mem.Read(inst.Mem.FxBase + 0x456F2C, 4);
+            if (b == null) return 0;
+            return BitConverter.ToSingle(b, 0) >= 7.5f ? 1 : 0;
+        }
+
+        // Setter not possible: the zoom float is re-derived from the game's input
+        // state every frame (verified live 2026-11-13: writes revert within a frame
+        // and never move the camera); the authoritative zoom-input field was not
+        // located. Old client wrote a mode byte via an addr_table pointer that is
+        // dead on the current client.
+        public static bool SetPlayerViewMode(IntPtr apiObject, int viewMode) { return false; }
+
+        public static int GetPlayerServerId(IntPtr apiObject)
+        {
+            var inst = Get(apiObject);
+            if (inst == null) return 0;
+            byte[] block = DataSources.ReadPartyBlock(inst);
+            if (block == null || block.Length < 0x1C) return 0;
+            return (int)BitConverter.ToUInt32(block, 0x04 + 0x14); // member 0 ID
+        }
+
+        public static int GetPlayerLoginStatus(IntPtr apiObject)
+        {
+            var inst = Get(apiObject);
+            if (inst == null) return 0;
+            // logged-in flag byte lives at S+0 (S = *(ctx+0x40)); 2 mirrors the
+            // original API's "in game" code, 0 = logged out.
+            uint s = inst.ZoneWeatherStruct;
+            if (s != 0)
+            {
+                byte[] b = inst.Mem.Read(s, 1);
+                if (b != null) return b[0] != 0 ? 2 : 0;
+            }
+            return inst.ReadPlayer() != null ? 2 : 0;
+        }
+
+        public static bool HasKeyItem(IntPtr apiObject, uint id)
+        {
+            // Key-item bitmask verified live on two clients (user-confirmed anchors incl.
+            // id 3063 Mog Kupon A-ASYW): FFXiMain+0x481068, 432 bytes, bit id -> byte id>>3, bit id&7.
+            var inst = Get(apiObject);
+            if (inst == null || id >= 3456) return false;
+            byte[] b = inst.Mem.Read(inst.Mem.FxBase + 0x481068 + (id >> 3), 1);
+            return b != null && (b[0] & (1 << (int)(id & 7))) != 0;
+        }
+
+        public static bool HasAbility(IntPtr apiObject, uint id)
+        {
+            var inst = Get(apiObject);
+            return inst != null && DataSources.BitTest(DataSources.ReadMask(inst, 0x337BC, 0x200), id);
+        }
+
+        public static bool HasSpell(IntPtr apiObject, uint id)
+        {
+            var inst = Get(apiObject);
+            return inst != null && DataSources.BitTest(DataSources.ReadMask(inst, 0x3335C, 0x80), id);
+        }
+
+        public static bool HasTrait(IntPtr apiObject, uint id)
+        {
+            var inst = Get(apiObject);
+            return inst != null && DataSources.BitTest(DataSources.ReadMask(inst, 0x337BC, 0x200), id);
+        }
+
+        public static bool HasPetCommand(IntPtr apiObject, uint id)
+        {
+            var inst = Get(apiObject);
+            return inst != null && DataSources.BitTest(DataSources.ReadMask(inst, 0x337BC, 0x200), id);
+        }
+
+        public static bool HasWeaponSkill(IntPtr apiObject, uint id)
+        {
+            var inst = Get(apiObject);
+            return inst != null && DataSources.BitTest(DataSources.ReadMask(inst, 0x337BC, 0x200), id);
+        }
+
+        public static bool GetJobPoints(IntPtr apiObject, int jobId, byte[] buffer)
+        {
+            // Table verified live on two clients: stats block + 0x1FC, 22 jobs,
+            // 6-byte records at +jobId*6: CapacityPoints u16, JobPoints u16, SpentJobPoints u16.
+            var inst = Get(apiObject);
+            if (inst == null || buffer == null || buffer.Length < 6 || jobId < 1 || jobId > 22) return false;
+            byte[] rec = inst.Mem.Read(inst.Mem.FxBase + Instance.STATS_BLOCK + 0x1FC + (uint)(jobId * 6), 6);
+            if (rec == null) return false;
+            Array.Copy(rec, buffer, 6);
+            return true;
+        }
+        // ---------- pet info (live-verified 2026-11-13, PUP automaton "Serenade") ----------
+        // Cooked pet struct at Fx+0x4840D0 (static in FFXiMain .data): +0x08 owner entity
+        // index u16, +0x0C owner server id u32, +0x10 pet entity index u16, +0x12 pet HP%
+        // u8 and MP% u8, +0x14 pet TP u32 (0..3000, tracks <pettp> exactly), +0x18 pet
+        // server id u32, +0x1C pet name chopped to 4 chars (matches XiPackets 0x0067
+        // mode-4 copy semantics). Server id slot reads 0 when no pet is out.
+
+        public static uint GetPetTP(IntPtr apiObject)
+        {
+            var inst = Get(apiObject);
+            if (inst == null) return 0;
+            if (inst.Mem.Read32(inst.Mem.FxBase + 0x4840D0 + 0x18) == 0) return 0;
+            return inst.Mem.Read32(inst.Mem.FxBase + 0x4840D0 + 0x14);
+        }
+        // ---------- blue magic set (live-verified 2026-11-13, BLU main on pid 40956) ----------
+        // The 0x0044 extended-job-info buffer for the main job is static at Fx+0x9F4938:
+        // +0 JobId, +1 IsSubJob, +2 unk u16, Data[154] at +4. For BLU (JobId 0x10) the set
+        // spell list is up to 20 bytes of (spellId-512) at Data+0, zero-padded. Verified by
+        // swapping Heat Breath -> Pollen in-game: exactly one byte flipped 0x4F -> 0x25.
+        // Gated on the live main job from the stats block so a stale post-job-change buffer
+        // is never reported.
+
+        public static bool GetSetBlueMagicSpells(IntPtr apiObject, byte[] buffer)
+        {
+            var inst = Get(apiObject);
+            if (inst == null || buffer == null || buffer.Length < 20) return false;
+            byte[] job = inst.Mem.Read(inst.Mem.FxBase + Instance.STATS_BLOCK + 0x08, 1);
+            if (job == null || job[0] != 16) return false; // not on BLU main
+            byte[] data = inst.Mem.Read(inst.Mem.FxBase + 0x9F4938 + 4, 20);
+            if (data == null) return false;
+            Array.Copy(data, buffer, 20);
+            return true;
+        }
+
+        // ---------- recasts ----------
+
+        public static int GetAbilityId(IntPtr apiObject, int index)
+        {
+            var inst = Get(apiObject);
+            return inst != null ? DataSources.GetAbilityId(inst, index) : 0;
+        }
+
+        public static int GetAbilityRecast(IntPtr apiObject, int index)
+        {
+            var inst = Get(apiObject);
+            return inst != null ? DataSources.GetAbilityRecast(inst, index) : 0;
+        }
+
+        public static int GetSpellRecast(IntPtr apiObject, int index)
+        {
+            var inst = Get(apiObject);
+            return inst != null ? DataSources.GetSpellRecast(inst, index) : 0;
+        }
+
+        // ---------- target ----------
+
+        public static bool GetTargetInfo(IntPtr apiObject, byte[] lpBuffer)
+        {
+            var inst = Get(apiObject);
+            if (inst == null || lpBuffer == null) return false;
+            byte[] p = DataSources.ReadTargetBlock(inst);
+            if (p == null) return false;
+            byte[] q = DataSources.ReadSubTargetBlock(inst);
+            byte[] o = DataSources.BuildTargetOut(inst, p, q);
+            Array.Copy(o, lpBuffer, Math.Min(o.Length, lpBuffer.Length));
+            return true;
+        }
+
+        public static bool SetTarget(IntPtr apiObject, int index)
+        {
+            return false; // TODO: native used a remote-thread call into the game; not ported
+        }
+
+        // ---------- trade menu (inert) ----------
+
+        public static bool IsTradeMenuOpen(IntPtr apiObject) { return false; }
+        public static ushort GetTradeItemId(IntPtr apiObject, int index) { return 0; }
+        public static byte GetTradeItemIndex(IntPtr apiObject, int index) { return 0; }
+        public static byte GetTradeItemCount(IntPtr apiObject, int index) { return 0; }
+        public static bool SetTradeItem(IntPtr apiObject, int index, ushort itemId, byte itemIndex, byte itemCount) { return false; }
+
+        // ---------- weather (via LuaCore zone/weather struct S = *(ctx+0x40)) ----------
+
+        public static int GetCurrentWeather(IntPtr apiObject)
+        {
+            var inst = Get(apiObject);
+            if (inst == null) return 0;
+            uint s = inst.ZoneWeatherStruct;
+            return s != 0 ? (int)inst.Mem.Read32(s + 4) : 0;
+        }
+
+        // ---------- resources ----------
+        // Served from the embedded database (see Engine/Resources.cs); unknown
+        // lookups return pointers to zeroed structs, matching the original's
+        // behavior for out-of-range ids (the wrapper never null-checks).
+
+        public static IntPtr GetAbilityById(IntPtr apiObject, uint id)
+        {
+            return Resources.GetAbilityById(id);
+        }
+
+        public static IntPtr GetAbilityByName(IntPtr apiObject, string name, int languageId)
+        {
+            return Resources.GetAbilityByName(name, languageId);
+        }
+
+        public static IntPtr GetAbilityByTimerId(IntPtr apiObject, uint id)
+        {
+            return Resources.GetAbilityByTimerId(id);
+        }
+
+        public static IntPtr GetSpellById(IntPtr apiObject, uint id)
+        {
+            return Resources.GetSpellById(id);
+        }
+
+        public static IntPtr GetSpellByName(IntPtr apiObject, string name, int languageId)
+        {
+            return Resources.GetSpellByName(name, languageId);
+        }
+
+        public static IntPtr GetItemById(IntPtr apiObject, uint id)
+        {
+            return Resources.GetItemById(id);
+        }
+
+        public static IntPtr GetItemByName(IntPtr apiObject, string name, int languageId)
+        {
+            return Resources.GetItemByName(name, languageId);
+        }
+
+        public static IntPtr GetString(IntPtr apiObject, string table, uint index, int languageId)
+        {
+            return IntPtr.Zero;
+        }
+
+        public static uint GetStringIndex(IntPtr apiObject, string table, string name, int languageId)
+        {
+            return 0;
+        }
+
+        // ---------- third party / keyboard / console ----------
+        // Keyboard/console go through Windower's per-pid shared-memory sections
+        // (see Mmf.cs). Text-object rendering was native DirectX overlay
+        // functionality and stays a no-op for now.
+
+        [System.Runtime.InteropServices.DllImport("user32.dll")]
+        private static extern bool BlockInput(bool fBlockIt);
+
+        public static void CreateTextObject(IntPtr apiObject, string name) { }
+        public static void DeleteTextObject(IntPtr apiObject, string name) { }
+        public static void SetText(IntPtr apiObject, string name, string text) { }
+        public static void SetVisibility(IntPtr apiObject, string name, bool visible) { }
+        public static void SetFont(IntPtr apiObject, string name, string font, int height) { }
+        public static void SetColor(IntPtr apiObject, string name, byte a, byte r, byte g, byte b) { }
+        public static void SetLocation(IntPtr apiObject, string name, float x, float y) { }
+        public static void SetBold(IntPtr apiObject, string name, bool bold) { }
+        public static void SetItalic(IntPtr apiObject, string name, bool italic) { }
+        public static void SetBGColor(IntPtr apiObject, string name, byte a, byte r, byte g, byte b) { }
+        public static void SetBGBorderSize(IntPtr apiObject, string name, float size) { }
+        public static void SetBGVisibility(IntPtr apiObject, string name, bool visible) { }
+        public static void SetRightJustified(IntPtr apiObject, string name, bool rightjustified) { }
+        public static void FlushCommands(IntPtr apiObject) { }   // no-op in v8
+
+        public static void SetKey(IntPtr apiObject, byte key, bool down)
+        {
+            var inst = Get(apiObject);
+            if (inst != null) Mmf.SetKey(inst.KbView, key, down);
+        }
+
+        public static void BlockInput(IntPtr apiObject, bool block)
+        {
+            BlockInput(block);
+        }
+
+        public static void SendString(IntPtr apiObject, string str)
+        {
+            var inst = Get(apiObject);
+            if (inst != null) Mmf.SendString(inst.KbView, str);
+        }
+
+        public static int ConsoleIsNewCommand(IntPtr apiObject)
+        {
+            var inst = Get(apiObject);
+            if (inst == null) return 0;
+            int last = inst.LastConsoleCounter;
+            if (!Mmf.IsNewCommand(inst.ConsoleView, ref last)) return 0;
+            inst.LastConsoleCounter = last;
+            return 1;
+        }
+
+        public static int ConsoleGetArgCount(IntPtr apiObject)
+        {
+            var inst = Get(apiObject);
+            return inst != null ? Mmf.GetArgCount(inst.ConsoleView) : 0;
+        }
+
+        public static int ConsoleGetArg(IntPtr apiObject, int index, byte[] lpBuffer, int size)
+        {
+            var inst = Get(apiObject);
+            return inst != null ? Mmf.GetArg(inst.ConsoleView, index, lpBuffer, size) : 0;
+        }
+
+        // ---------- vanadiel time ----------
+        // Computed from the game's own unix-time dword (T = *(ctx+0x0C), same
+        // source Windower's get_info uses). The math replicates LuaCore.dll
+        // byte-for-byte (RVA 0x58A0 day, 0x5930 moon, 0x57F0/0x5750 time):
+        //   V = unix*25 + 0x88010C10  (64-bit vana seconds)
+        //   weekday = (V/86400) % 8            (0 = Firesday)
+        //   moonpos = (V/86400 + 92) % 84
+        //   moonphase = moonpos / 7            (0 = New .. 11)
+        //   moonpct   = triangular over 84 days, (x*100+21)/42 rounding
+        // Verified live against an independent Vana'diel clock (weekday/moon)
+        // and self-consistent with the previous time-of-day output.
+
+        private const ulong VANA_OFFSET = 0x88010C10UL;
+
+        private static ulong RawVana(Instance inst)
+        {
+            if (inst == null) return 0;
+            uint t = inst.TimeStruct;
+            if (t == 0) return 0;
+            uint unix = inst.Mem.Read32(t);
+            if (unix == 0) return 0;
+            return unix * 25UL + VANA_OFFSET;
+        }
+
+        public static ulong GetRawVanaTime(IntPtr apiObject)
+        {
+            return RawVana(Get(apiObject));
+        }
+
+        public static uint GetCurrentTimestamp(IntPtr apiObject, StringBuilder lpBuffer, int nSize)
+        {
+            ulong v = RawVana(Get(apiObject));
+            if (v == 0 || lpBuffer == null) return 0;
+            string s = string.Format("{0:00}:{1:00}:{2:00}", (v / 3600) % 24, (v / 60) % 60, v % 60);
+            lpBuffer.Length = 0;
+            lpBuffer.Append(s);
+            return (uint)s.Length;
+        }
+
+        public static uint GetCurrentHour(IntPtr apiObject) { return (uint)((RawVana(Get(apiObject)) / 3600) % 24); }
+        public static uint GetCurrentMinute(IntPtr apiObject) { return (uint)((RawVana(Get(apiObject)) / 60) % 60); }
+        public static uint GetCurrentSecond(IntPtr apiObject) { return (uint)(RawVana(Get(apiObject)) % 60); }
+
+        public static uint GetCurrentMoonPhase(IntPtr apiObject)
+        {
+            ulong days = RawVana(Get(apiObject)) / 86400;
+            ulong pos = (days + 92) % 84;
+            ulong pct = pos <= 42 ? (pos * 100 + 21) / 42 : ((84 - pos) * 100 + 21) / 42;
+            // Official phase table is percent-based (ffxiclopedia), thresholds verified
+            // against the game's own /clock display. The table's gaps (22-23, 39, 56,
+            // 72-73, 89) can never occur with this percent rounding.
+            if (pos <= 42)   // waxing
+            {
+                if (pct <= 5) return 0;
+                if (pct <= 21) return 1;
+                if (pct <= 38) return 2;
+                if (pct <= 55) return 3;
+                if (pct <= 71) return 4;
+                if (pct <= 88) return 5;
+                return 6;
+            }
+            // waning
+            if (pct >= 95) return 6;
+            if (pct >= 79) return 7;
+            if (pct >= 62) return 8;
+            if (pct >= 43) return 9;
+            if (pct >= 26) return 10;
+            if (pct >= 12) return 11;
+            return 0;
+        }
+
+        public static uint GetCurrentMoonPercent(IntPtr apiObject)
+        {
+            ulong pos = (RawVana(Get(apiObject)) / 86400 + 92) % 84;
+            ulong tri = pos <= 42 ? pos : 84 - pos;
+            return (uint)((tri * 100 + 21) / 42);
+        }
+
+        public static uint GetCurrentWeekDay(IntPtr apiObject) { return (uint)((RawVana(Get(apiObject)) / 86400) % 8); }
+        public static uint GetCurrentDay(IntPtr apiObject) { return (uint)((RawVana(Get(apiObject)) / 86400) % 30 + 1); }
+        public static uint GetCurrentMonth(IntPtr apiObject) { return (uint)((RawVana(Get(apiObject)) / 2592000) % 12 + 1); }
+        // Year is 1-based like month/day: verified vs the game's /clock (1516 on
+        // 2026-11-12) and lore-consistent (2002-01-01 UTC -> year 886).
+        public static uint GetCurrentYear(IntPtr apiObject) { return (uint)(RawVana(Get(apiObject)) / 31104000 + 1); }
+    }
+}

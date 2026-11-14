@@ -1,0 +1,181 @@
+// Instance: per-attached-process context + the live data-source readers.
+// All offsets were verified live against the current retail client (see docs/offsets.md).
+using System;
+
+namespace FFXI.Memory.Engine
+{
+    internal sealed class Instance : IDisposable
+    {
+        public readonly GameMemory Mem;
+
+        // ---- FFXiMain globals (offsets from FFXiMain base) ----
+        public const uint PARTY_BLOCK = 0x664C90;   // 0x8B8 party struct inline at gb+PARTY_BLOCK
+        public const uint NPCMAP = 0x481CA0;        // entity pointer array inline at gb+NPCMAP (index * 4)
+        public const uint TARGET_ARR = 0x579924;    // dword -> P; main target at P+0/4/8 (idx/id/entptr);
+                                                    // sub-target struct Q = *(P + 0x2F4), triple at Q+0/4/8
+        public const uint ZONEID_P2 = 0x458290;     // zone id word chain: *(gb+ZONEID_P2) -> P3; word at P3
+        public const uint STATS_BLOCK = 0x4867E8;   // live 0x438 player-info struct (stats/mods/atk/def/elems/skills)
+                                                    // NB: v8 read FFXiMain+0x3FB000 which the current client leaves zeroed
+        public const uint LOGIN_OBJ = 0x0;          // TODO: login status object (fed as 0x60->2 in v8)
+        public const uint MENU_PTR = 0x622A44;      // dword -> menu object, 0 when no menu open (live-verified):
+                                                    //  +0x4C selection index u16 (1-based), +0x58 item count u16,
+                                                    //  name = 16-byte cstring at *(*(obj+4))+0x46
+
+        // ---- autofollow (live-verified via /follow toggle scan, see docs/maps.md) ----
+        public const uint FOLLOW_STATE = 0x489108;  // follow state struct inline at gb+FOLLOW_STATE:
+                                                    //  +0x04 targetIndex u32, +0x08 targetId u32 (0x04000000 when inactive)
+                                                    //  +0x20 followIndex u32, +0x24 followId u32, +0x29 isFollowing u8
+        public const uint FOLLOW_DEST = 0x48712C;   // auto-move destination struct inline at gb+FOLLOW_DEST:
+                                                    //  +0x04 idx u32, +0x08 id u32, +0x0C/10/14 dest X/Y/Z f32
+
+        // ---- LuaCore ctx ----
+        public const uint LUACORE_CTX = 0x1CB710;   // dword at LuaBase+LUACORE_CTX -> ctx
+        // ctx+0x04 obj (spell mask +0x3335C 0x80B, ability mask +0x337BC 0x200B)
+        // ctx+0x3C player struct ptr (valid iff byte[*(ctx+0x40)] != 0)
+        // ctx+0x50 bag base (18 bags stride 0xCA8, 81 slots x 0x28, enabled byte at +0x19540+b)
+        // ctx+0x230 recast times (32 x dword), ctx+0x234 recast ids (32 x 8, id byte at +0)
+        // ctx+0x238 spell recast word array (indexed by spellId)
+
+        // ---- player struct (LuaCore-provided, ~0xB0+ bytes used) ----
+        // +0x00 id, +0x04 index, +0x08 name[16], +0x1C buffs[32] u16 (0x00FF = empty)
+        // +0x5C HP, +0x60 HPMax, +0x68 MP, +0x6C MPMax
+        // +0x7C joblevels[24] bytes, +0x94 mjob, +0x98 mlvl, +0x9C sjob, +0xA0 slvl
+
+        // ---- party struct (0x8B8 at *(gb+PARTY_BLOCK)), 18 members x 0x68 ----
+        // member i at +0x10 + i*0x68? -- see DataSources.Party for the live-verified layout.
+
+        private uint _playerStruct;
+        private int _scanCooldown;
+
+        // ---- Windower shared-memory views (Zero when not running under Windower) ----
+        public readonly IntPtr KbView;        // WindowerMMFKeyboardHandler_<pid>
+        public readonly IntPtr ConsoleView;   // WindowerMMFConsoleHandler_<pid>
+        public readonly IntPtr TextView;      // WindowerMMFTextHandler_<pid>
+        public int LastConsoleCounter;
+
+        public Instance(GameMemory mem)
+        {
+            Mem = mem;
+            KbView = Mmf.Open("WindowerMMFKeyboardHandler_" + mem.Pid);
+            ConsoleView = Mmf.Open("WindowerMMFConsoleHandler_" + mem.Pid);
+            TextView = Mmf.Open("WindowerMMFTextHandler_" + mem.Pid);
+        }
+
+        public void Dispose()
+        {
+            Mmf.Close(KbView);
+            Mmf.Close(ConsoleView);
+            Mmf.Close(TextView);
+            Mem.Dispose();
+        }
+
+        public uint Ctx
+        {
+            get { return Mem.LuaBase != 0 ? Mem.Read32(Mem.LuaBase + LUACORE_CTX) : 0; }
+        }
+
+        // ---- LuaCore ctx sub-structs (offsets from luacore_offsets.json) ----
+        /// <summary>S = *(ctx+0x40): byte logged_in @+0, word zone @+2, dword weather @+4.</summary>
+        public uint ZoneWeatherStruct
+        {
+            get { uint ctx = Ctx; return ctx != 0 ? Mem.Read32(ctx + 0x40) : 0; }
+        }
+
+        /// <summary>T = *(ctx+0x0C): dword unix time @+0 (game's own clock source).</summary>
+        public uint TimeStruct
+        {
+            get { uint ctx = Ctx; return ctx != 0 ? Mem.Read32(ctx + 0xC) : 0; }
+        }
+
+        /// <summary>Alliance info = *(*(ctx+0x248)): leader ids +0x00..0x0C, party counts +0x13..0x15.</summary>
+        public uint AllianceStruct
+        {
+            get
+            {
+                uint ctx = Ctx;
+                if (ctx == 0) return 0;
+                uint block = Mem.Read32(ctx + 0x248);
+                return block != 0 ? Mem.Read32(block) : 0;
+            }
+        }
+
+        /// <summary>Menu struct = *(ctx+0x38): open byte @+0x74, name @+0x10, help name @+0x18.</summary>
+        public uint MenuStruct
+        {
+            get { uint ctx = Ctx; return ctx != 0 ? Mem.Read32(ctx + 0x38) : 0; }
+        }
+
+        /// <summary>
+        /// Live menu object = *(gb+MENU_PTR). Zero when no menu is open.
+        /// A fresh object is allocated per open (mini-menu, main-menu pages and dialogs
+        /// are separate objects with the same layout) - always re-read the pointer.
+        /// </summary>
+        public uint MenuObject
+        {
+            get { return Mem.Read32(Mem.FxBase + MENU_PTR); }
+        }
+
+        public uint OwnIndex
+        {
+            get { return Mem.Read32(Mem.FxBase + PARTY_BLOCK + 0x1C); }
+        }
+
+        public bool ValidPlayerStruct(byte[] b, uint ownIdx)
+        {
+            if (b == null || b.Length < 0xA4) return false;
+            if (BitConverter.ToUInt32(b, 4) != ownIdx) return false;
+            byte mjob = b[0x94], mlvl = b[0x98], sjob = b[0x9C], slvl = b[0xA0];
+            if (mjob < 1 || mjob > 22 || mlvl < 1 || mlvl > 99 || sjob > 22 || slvl > 99) return false;
+            uint hp = BitConverter.ToUInt32(b, 0x5C), mhp = BitConverter.ToUInt32(b, 0x60);
+            uint mp = BitConverter.ToUInt32(b, 0x68), mmp = BitConverter.ToUInt32(b, 0x6C);
+            if (hp == 0 || hp > mhp || mhp > 100000 || mp > mmp || mmp > 100000) return false;
+            return true;
+        }
+
+        /// <summary>Reads the local player struct (0xB0 bytes) or null when not logged in / not found.</summary>
+        public byte[] ReadPlayer()
+        {
+            uint ownIdx = OwnIndex;
+            if (ownIdx == 0 || ownIdx > 0x800) return null;
+            uint ctx = Ctx;
+            if (ctx != 0)
+            {
+                uint flagp = Mem.Read32(ctx + 0x40);
+                byte[] fb = flagp != 0 ? Mem.Read(flagp, 1) : null;
+                if (fb != null && fb[0] != 0)
+                {
+                    uint cand = Mem.Read32(ctx + 0x3C);
+                    byte[] cb = cand != 0 ? Mem.Read(cand, 0xB0) : null;
+                    if (ValidPlayerStruct(cb, ownIdx)) { _playerStruct = cand; return cb; }
+                }
+            }
+            if (_playerStruct != 0)
+            {
+                byte[] cb = Mem.Read(_playerStruct, 0xB0);
+                if (ValidPlayerStruct(cb, ownIdx)) return cb;
+            }
+            if (_scanCooldown <= 0)
+            {
+                uint found = Mem.ScanForU32(ownIdx, 4, (buf, p) =>
+                {
+                    // player struct: id at +0, index at +4 (we scan for index, so back up 4)
+                    if (p < 4) return false;
+                    byte mjob = buf[p + 0x94 - 4], mlvl = buf[p + 0x98 - 4];
+                    uint mhp = BitConverter.ToUInt32(buf, p + 0x60 - 4);
+                    return mjob >= 1 && mjob <= 22 && mlvl >= 1 && mlvl <= 99 && mhp > 0 && mhp < 100000;
+                });
+                if (found != 0) _playerStruct = found - 4;
+                _scanCooldown = 10;
+            }
+            if (_playerStruct != 0)
+            {
+                byte[] cb = Mem.Read(_playerStruct, 0xB0);
+                if (ValidPlayerStruct(cb, ownIdx)) return cb;
+            }
+            _scanCooldown--;
+            return null;
+        }
+
+        public uint PlayerStructAddress { get { return _playerStruct; } }
+    }
+}
