@@ -29,7 +29,10 @@ namespace FFXI.Memory.Engine
                                                     //  +0x04 idx u32, +0x08 id u32, +0x0C/10/14 dest X/Y/Z f32
 
         // ---- LuaCore ctx ----
-        public const uint LUACORE_CTX = 0x1CB710;   // dword at LuaBase+LUACORE_CTX -> ctx
+        // Last known RVA of the ctx-global; GameMemory.Attach re-derives it by
+        // signature scan (GameMemory.LuaCtxRva) so Windower rebuilds of LuaCore.dll
+        // don't break every LuaCore-backed read. This constant is the fallback.
+        public const uint LUACORE_CTX = 0x1CB710;   // dword at LuaBase+RVA -> ctx
         // ctx+0x04 obj (spell mask +0x3335C 0x80B, ability mask +0x337BC 0x200B)
         // ctx+0x3C player struct ptr (valid iff byte[*(ctx+0x40)] != 0)
         // ctx+0x50 bag base (18 bags stride 0xCA8, 81 slots x 0x28, enabled byte at +0x19540+b)
@@ -75,7 +78,7 @@ namespace FFXI.Memory.Engine
 
         public uint Ctx
         {
-            get { return Mem.LuaBase != 0 ? Mem.Read32(Mem.LuaBase + LUACORE_CTX) : 0; }
+            get { return Mem.LuaBase != 0 ? Mem.Read32(Mem.LuaBase + Mem.LuaCtxRva) : 0; }
         }
 
         // ---- LuaCore ctx sub-structs (offsets from luacore_offsets.json) ----

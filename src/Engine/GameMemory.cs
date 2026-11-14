@@ -32,9 +32,17 @@ namespace FFXI.Memory.Engine
         public readonly uint FxBase;    // FFXiMain.dll base
         public readonly uint LuaBase;   // LuaCore.dll base (0 when not running under Windower)
 
-        private GameMemory(int pid, IntPtr h, uint fx, uint lua)
+        /// <summary>
+        /// RVA of LuaCore's ctx-global (the dword there points at the ctx struct all
+        /// LuaCore-backed reads hang off). Located by signature scan at attach so a
+        /// Windower rebuild of LuaCore.dll does not break every LuaCore-backed read;
+        /// falls back to the last known RVA when the scan finds nothing.
+        /// </summary>
+        public readonly uint LuaCtxRva;
+
+        private GameMemory(int pid, IntPtr h, uint fx, uint lua, uint luaCtxRva)
         {
-            Pid = pid; Handle = h; FxBase = fx; LuaBase = lua;
+            Pid = pid; Handle = h; FxBase = fx; LuaBase = lua; LuaCtxRva = luaCtxRva;
         }
 
         /// <summary>Win32 error from the last failed Attach; 0 on success, -1 when FFXiMain.dll was not found.</summary>
@@ -49,19 +57,85 @@ namespace FFXI.Memory.Engine
                 LastAttachError = Marshal.GetLastWin32Error();
                 return null;
             }
-            uint fx = 0, lua = 0;
+            uint fx = 0, lua = 0, luaSize = 0;
             try
             {
                 Process p = Process.GetProcessById(pid);
                 foreach (ProcessModule m in p.Modules)
                 {
                     if (m.ModuleName.Equals("FFXiMain.dll", StringComparison.OrdinalIgnoreCase)) fx = (uint)m.BaseAddress.ToInt64();
-                    else if (m.ModuleName.Equals("LuaCore.dll", StringComparison.OrdinalIgnoreCase)) lua = (uint)m.BaseAddress.ToInt64();
+                    else if (m.ModuleName.Equals("LuaCore.dll", StringComparison.OrdinalIgnoreCase))
+                    {
+                        lua = (uint)m.BaseAddress.ToInt64();
+                        luaSize = (uint)m.ModuleMemorySize;
+                    }
                 }
             }
             catch { }
             if (fx == 0) { CloseHandle(h); LastAttachError = -1; return null; }
-            return new GameMemory(pid, h, fx, lua);
+
+            uint luaCtxRva = lua != 0 ? FindLuaCtxRva(h, lua, luaSize) : 0;
+            if (luaCtxRva == 0)
+            {
+                luaCtxRva = Instance.LUACORE_CTX; // last known good (LuaCore build of 2025-11)
+            }
+
+            return new GameMemory(pid, h, fx, lua, luaCtxRva);
+        }
+
+        // mov ebx, [ctxGlobal]; mov eax, [ebx+0x40]; cmp byte ptr [eax], 0
+        // (from LuaCore's get_player; ctx+0x40 is the zone/logged-in struct).
+        // The ctx-global VA sits in the first instruction's operand. Unique in
+        // LuaCore's .text — verified 2025-11 against the on-disk DLL: exactly one
+        // hit, operand == image base + 0x1CB710.
+        private static readonly byte[] LuaCtxPattern =
+            { 0x8B, 0x1D, 0, 0, 0, 0, 0x8B, 0x43, 0x40, 0x80, 0x38, 0x00 };
+
+        private static uint FindLuaCtxRva(IntPtr h, uint luaBase, uint luaSize)
+        {
+            if (luaSize < 0x1000) return 0;
+
+            const int chunk = 0x10000;
+            const int tail = 11; // pattern length - 1, to catch cross-chunk matches
+            byte[] carry = new byte[tail];
+            int carryLen = 0;
+
+            for (uint off = 0; off < luaSize; off += chunk)
+            {
+                int want = (int)Math.Min(chunk, luaSize - off);
+                byte[] buf = new byte[want];
+                int got;
+                if (!ReadProcessMemory(h, (IntPtr)(luaBase + off), buf, want, out got) || got <= 0)
+                {
+                    carryLen = 0;
+                    continue;
+                }
+
+                byte[] scan = new byte[carryLen + got];
+                Array.Copy(carry, 0, scan, 0, carryLen);
+                Array.Copy(buf, 0, scan, carryLen, got);
+
+                for (int i = 0; i + LuaCtxPattern.Length <= scan.Length; i++)
+                {
+                    if (scan[i] != 0x8B || scan[i + 1] != 0x1D
+                        || scan[i + 6] != 0x8B || scan[i + 7] != 0x43 || scan[i + 8] != 0x40
+                        || scan[i + 9] != 0x80 || scan[i + 10] != 0x38 || scan[i + 11] != 0x00)
+                    {
+                        continue;
+                    }
+
+                    uint va = BitConverter.ToUInt32(scan, i + 2);
+                    if (va <= luaBase || va - luaBase >= luaSize) continue; // operand must point inside the module
+                    uint rva = va - luaBase;
+                    if (rva < 0x10000) continue; // ctx global lives in .data, past .text
+                    return rva;
+                }
+
+                carryLen = Math.Min(tail, got);
+                Array.Copy(scan, scan.Length - carryLen, carry, 0, carryLen);
+            }
+
+            return 0;
         }
 
         public void Dispose() { if (Handle != IntPtr.Zero) CloseHandle(Handle); }

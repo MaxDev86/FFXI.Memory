@@ -157,7 +157,9 @@ NextMLevelExp u32 = s+0x68.
 | 0xCE | Buffs short[32] |
 
 ## Zone/weather/time/alliance/menu structs (LuaCore ctx pointers, verified live 2026-11-12)
-ctx = the engine context table resolved by Instance.cs (FFXiMain-relative).
+ctx = the engine context table resolved by Instance.cs (LuaCore-relative; the
+ctx-global RVA is signature-scanned at attach — GameMemory.LuaCtxRva — with the
+last known RVA 0x1CB710 as fallback).
 | ctx off | ptr to | verified contents |
 |---------|--------|-------------------|
 | +0x0C | T (time struct) | dword at T+0 == current unix time (exact match live) |
