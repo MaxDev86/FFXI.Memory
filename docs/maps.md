@@ -120,6 +120,9 @@ Q = *(P+0x2F4) is now treated as the SUB-target struct only; sentinel 0x80FFFFFF
 Fill from LuaCore player struct pb (see src\Engine\Instance.cs):
 HPMax=pb+0x60, MPMax=pb+0x6C, jobs=pb+0x94/0x98/0x9C/0xA0,
 Buffs short[32] @out+0xCE = pb+0x1C (32 x u16, 0x00FF=empty).
+VERIFIED LIVE 2026-11-13: full-memory scan anchored on in-game buffdump ground truth
+(Protect=40/Shell=41 + 20 more) located the array at pb+0x1C exactly; marshal layout
+of out+0xCE confirmed via reflection.
 
 Extended fields come from the live 0x438-byte player-info struct at
 **FFXiMain+0x4867E8** (verified live on two clients; job bytes at s+0x08/0x0A must

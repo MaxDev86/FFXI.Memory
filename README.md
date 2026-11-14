@@ -36,7 +36,9 @@ That is all — every class, property and method keeps its original name and sig
 
 ## Requirements
 
-- .NET Framework 4.8, x86 (the FFXI client is 32-bit)
+- x86 process (the FFXI client is 32-bit; the library is compiled x86-only)
+- Consumers: **.NET Framework 4.8** or **.NET 10** — the library multi-targets both (`net48` and `net10.0-windows` builds are produced side by side)
+- Building from source: .NET 10 SDK (`dotnet build FFXI.Memory.sln`)
 - Current retail FFXI client (offsets are version-specific)
 - Administrator rights to read the game process's memory
 

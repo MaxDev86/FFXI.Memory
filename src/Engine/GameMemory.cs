@@ -37,10 +37,18 @@ namespace FFXI.Memory.Engine
             Pid = pid; Handle = h; FxBase = fx; LuaBase = lua;
         }
 
+        /// <summary>Win32 error from the last failed Attach; 0 on success, -1 when FFXiMain.dll was not found.</summary>
+        internal static int LastAttachError;
+
         public static GameMemory Attach(int pid)
         {
+            LastAttachError = 0;
             IntPtr h = OpenProcess(0x1F0FFF, false, pid); // PROCESS_ALL_ACCESS
-            if (h == IntPtr.Zero) return null;
+            if (h == IntPtr.Zero)
+            {
+                LastAttachError = Marshal.GetLastWin32Error();
+                return null;
+            }
             uint fx = 0, lua = 0;
             try
             {
@@ -52,7 +60,7 @@ namespace FFXI.Memory.Engine
                 }
             }
             catch { }
-            if (fx == 0) { CloseHandle(h); return null; }
+            if (fx == 0) { CloseHandle(h); LastAttachError = -1; return null; }
             return new GameMemory(pid, h, fx, lua);
         }
 

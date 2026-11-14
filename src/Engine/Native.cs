@@ -27,7 +27,18 @@ namespace FFXI.Memory.Engine
         public static IntPtr CreateInstance(int processId)
         {
             GameMemory mem = GameMemory.Attach(processId);
-            if (mem == null) return IntPtr.Zero;
+            if (mem == null)
+            {
+                int err = GameMemory.LastAttachError;
+                string message = err == 5
+                    ? "Failed to attach to process " + processId + ": access denied (Win32 error 5). " +
+                      "The game process is elevated — run this application as administrator."
+                    : err == -1
+                        ? "Failed to attach to process " + processId + ": FFXiMain.dll not found " +
+                          "(not an FFXI client process?)."
+                        : "Failed to attach to process " + processId + ": Win32 error " + err + ".";
+                throw new InvalidOperationException(message);
+            }
             return GCHandle.ToIntPtr(GCHandle.Alloc(new Instance(mem)));
         }
 

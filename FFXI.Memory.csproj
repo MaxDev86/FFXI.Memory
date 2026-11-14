@@ -1,81 +1,33 @@
-<?xml version="1.0" encoding="utf-8"?>
-<Project ToolsVersion="4.0" DefaultTargets="Build" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+<Project Sdk="Microsoft.NET.Sdk">
+
   <PropertyGroup>
-    <Configuration Condition=" '$(Configuration)' == '' ">Debug</Configuration>
-    <Platform Condition=" '$(Platform)' == '' ">AnyCPU</Platform>
-    <ProjectGuid>{7C9E4B2A-3F1D-4E58-9A6C-1B5D8F02E347}</ProjectGuid>
+    <TargetFrameworks>net48;net10.0-windows</TargetFrameworks>
     <OutputType>Library</OutputType>
     <RootNamespace>FFXI.Memory</RootNamespace>
     <AssemblyName>FFXI.Memory</AssemblyName>
-    <TargetFrameworkVersion>v4.8</TargetFrameworkVersion>
-    <LangVersion>5</LangVersion>
-    <FileAlignment>512</FileAlignment>
-  </PropertyGroup>
-  <PropertyGroup Condition=" '$(Configuration)|$(Platform)' == 'Debug|AnyCPU' ">
-    <DebugSymbols>true</DebugSymbols>
-    <DebugType>full</DebugType>
-    <Optimize>false</Optimize>
-    <OutputPath>bin\Debug\</OutputPath>
-    <DefineConstants>DEBUG;TRACE</DefineConstants>
+    <Version>1.0.0.0</Version>
+    <Description>Managed reimplementation of the EliteMMO API for FFXI (no native EliteAPI.dll required)</Description>
     <PlatformTarget>x86</PlatformTarget>
-    <WarningLevel>4</WarningLevel>
-    <DocumentationFile>bin\Debug\FFXI.Memory.xml</DocumentationFile>
-    <NoWarn>1591</NoWarn>
+    <LangVersion>latest</LangVersion>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <Nullable>disable</Nullable>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <NoWarn>$(NoWarn);1591</NoWarn>
   </PropertyGroup>
-  <PropertyGroup Condition=" '$(Configuration)|$(Platform)' == 'Release|AnyCPU' ">
-    <DebugType>pdbonly</DebugType>
-    <Optimize>true</Optimize>
-    <OutputPath>bin\Release\</OutputPath>
-    <DefineConstants>TRACE</DefineConstants>
-    <PlatformTarget>x86</PlatformTarget>
-    <WarningLevel>4</WarningLevel>
-    <DocumentationFile>bin\Release\FFXI.Memory.xml</DocumentationFile>
-    <NoWarn>1591</NoWarn>
-  </PropertyGroup>
+
   <ItemGroup>
-    <Reference Include="System" />
-    <Reference Include="System.Core" />
-    <Reference Include="System.Drawing" />
+    <Compile Remove="test/**/*.cs" />
+    <Compile Remove="tools/**/*.cs" />
   </ItemGroup>
+
   <ItemGroup>
-    <Compile Include="src\AssemblyInfo.cs" />
-    <Compile Include="src\Engine\Chat.cs" />
-    <Compile Include="src\Engine\DataSources.cs" />
-    <Compile Include="src\Engine\GameMemory.cs" />
-    <Compile Include="src\Engine\Instance.cs" />
-    <Compile Include="src\Engine\Mmf.cs" />
-    <Compile Include="src\Engine\Native.cs" />
-    <Compile Include="src\Engine\Resources.cs" />
-    <Compile Include="src\Wrapper\AuctionHouseTools.cs" />
-    <Compile Include="src\Wrapper\AutoFollowTools.cs" />
-    <Compile Include="src\Wrapper\CastBarTools.cs" />
-    <Compile Include="src\Wrapper\ChatTools.cs" />
-    <Compile Include="src\Wrapper\CraftMenuTools.cs" />
-    <Compile Include="src\Wrapper\DialogTools.cs" />
-    <Compile Include="src\Wrapper\EliteAPI.Native.cs" />
-    <Compile Include="src\Wrapper\EliteAPI.cs" />
-    <Compile Include="src\Wrapper\EntityTools.cs" />
-    <Compile Include="src\Wrapper\Enums.cs" />
-    <Compile Include="src\Wrapper\FishTools.cs" />
-    <Compile Include="src\Wrapper\InventoryTools.cs" />
-    <Compile Include="src\Wrapper\MenuTools.cs" />
-    <Compile Include="src\Wrapper\PartyTools.cs" />
-    <Compile Include="src\Wrapper\PlayerTools.cs" />
-    <Compile Include="src\Wrapper\RecastTools.cs" />
-    <Compile Include="src\Wrapper\ResourceStructures.cs" />
-    <Compile Include="src\Wrapper\ResourceTools.cs" />
-    <Compile Include="src\Wrapper\Structures.cs" />
-    <Compile Include="src\Wrapper\TargetTools.cs" />
-    <Compile Include="src\Wrapper\ThirdPartyTools.cs" />
-    <Compile Include="src\Wrapper\TradeMenuTools.cs" />
-    <Compile Include="src\Wrapper\VanaTimeTools.cs" />
-    <Compile Include="src\Wrapper\WeatherTools.cs" />
-    <Compile Include="src\Wrapper\XiEntity.cs" />
-  </ItemGroup>
-  <ItemGroup>
-    <EmbeddedResource Include="src\resources.dat">
+    <EmbeddedResource Include="src/resources.dat">
       <LogicalName>resources.dat</LogicalName>
     </EmbeddedResource>
   </ItemGroup>
-  <Import Project="$(MSBuildToolsPath)\Microsoft.CSharp.targets" />
+
+  <ItemGroup Condition="'$(TargetFramework)' == 'net48'">
+    <Reference Include="System.Drawing" />
+  </ItemGroup>
+
 </Project>

@@ -1,50 +1,29 @@
-<?xml version="1.0" encoding="utf-8"?>
-<Project ToolsVersion="4.0" DefaultTargets="Build" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+<Project Sdk="Microsoft.NET.Sdk">
+
   <PropertyGroup>
-    <Configuration Condition=" '$(Configuration)' == '' ">Debug</Configuration>
-    <Platform Condition=" '$(Platform)' == '' ">AnyCPU</Platform>
-    <ProjectGuid>{B2D1F5C8-8A4E-4C97-B3D2-6E0A91F45C68}</ProjectGuid>
     <OutputType>Exe</OutputType>
-    <RootNamespace>FFXI.Memory.SmokeTest</RootNamespace>
+    <TargetFrameworks>net48;net10.0-windows</TargetFrameworks>
     <AssemblyName>SmokeTest</AssemblyName>
-    <TargetFrameworkVersion>v4.8</TargetFrameworkVersion>
-    <LangVersion>5</LangVersion>
-    <FileAlignment>512</FileAlignment>
-  </PropertyGroup>
-  <PropertyGroup Condition=" '$(Configuration)|$(Platform)' == 'Debug|AnyCPU' ">
-    <DebugSymbols>true</DebugSymbols>
-    <DebugType>full</DebugType>
-    <Optimize>false</Optimize>
-    <OutputPath>bin\Debug\</OutputPath>
-    <DefineConstants>DEBUG;TRACE</DefineConstants>
+    <RootNamespace>FFXI.Memory.SmokeTest</RootNamespace>
     <PlatformTarget>x86</PlatformTarget>
-    <WarningLevel>4</WarningLevel>
-  </PropertyGroup>
-  <PropertyGroup Condition=" '$(Configuration)|$(Platform)' == 'Release|AnyCPU' ">
-    <DebugType>pdbonly</DebugType>
-    <Optimize>true</Optimize>
-    <OutputPath>bin\Release\</OutputPath>
-    <DefineConstants>TRACE</DefineConstants>
-    <PlatformTarget>x86</PlatformTarget>
-    <WarningLevel>4</WarningLevel>
-  </PropertyGroup>
-  <PropertyGroup>
-    <!-- reading a live game's memory needs elevation -->
     <ApplicationManifest>admin.manifest</ApplicationManifest>
+    <LangVersion>latest</LangVersion>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <Nullable>disable</Nullable>
   </PropertyGroup>
+
+  <!-- FollowTest.cs is a standalone experiment with its own Main(); not part of the build. -->
   <ItemGroup>
-    <Reference Include="System" />
-    <Reference Include="System.Core" />
+    <Compile Remove="FollowTest.cs" />
   </ItemGroup>
+
+  <!-- x86 apphost so the x86-only library loads when running the net10 build -->
+  <PropertyGroup Condition="'$(TargetFramework)' == 'net10.0-windows'">
+    <RuntimeIdentifier>win-x86</RuntimeIdentifier>
+  </PropertyGroup>
+
   <ItemGroup>
-    <Compile Include="SmokeTest.cs" />
-    <None Include="admin.manifest" />
+    <ProjectReference Include="..\FFXI.Memory.csproj" />
   </ItemGroup>
-  <ItemGroup>
-    <ProjectReference Include="..\FFXI.Memory.csproj">
-      <Project>{7C9E4B2A-3F1D-4E58-9A6C-1B5D8F02E347}</Project>
-      <Name>FFXI.Memory</Name>
-    </ProjectReference>
-  </ItemGroup>
-  <Import Project="$(MSBuildToolsPath)\Microsoft.CSharp.targets" />
+
 </Project>

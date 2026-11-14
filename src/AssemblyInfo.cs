@@ -1,8 +1,4 @@
-using System.Reflection;
 using System.Runtime.InteropServices;
 
-[assembly: AssemblyTitle("FFXI.Memory")]
-[assembly: AssemblyDescription("Managed reimplementation of the EliteMMO API for FFXI (no native EliteAPI.dll required)")]
-[assembly: AssemblyVersion("1.4.0.0")]
-[assembly: AssemblyFileVersion("1.4.0.0")]
+// Title/description/version are generated from FFXI.Memory.csproj properties.
 [assembly: ComVisible(false)]

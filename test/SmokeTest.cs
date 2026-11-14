@@ -1,7 +1,11 @@
 // Smoke test for the managed FFXI.Memory rewrite.
 // Usage: SmokeTest.exe <pid>   (needs admin; writes SmokeTest.log next to the exe)
+//        SmokeTest.exe <pid> buffscan=<id1>[,<id2>]   locate live buff array (standalone scanner)
 using System;
+using System.Collections.Generic;
+using System.Diagnostics;
 using System.IO;
+using System.Runtime.InteropServices;
 using System.Text;
 using FFXI.Memory;
 
@@ -20,6 +24,14 @@ class SmokeTest
         try { log = new StreamWriter(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "SmokeTest.log"), false); } catch { }
         if (args.Length < 1) { L("usage: SmokeTest <pid>"); return 1; }
         int pid = int.Parse(args[0]);
+        if (args.Length >= 2 && args[1].StartsWith("buffscan=", StringComparison.OrdinalIgnoreCase))
+        {
+            var parts = args[1].Substring(args[1].IndexOf('=') + 1)
+                .Split(new[] { ',' }, StringSplitOptions.RemoveEmptyEntries);
+            var ids = new ushort[parts.Length];
+            for (int i = 0; i < parts.Length; i++) ids[i] = ushort.Parse(parts[i]);
+            return BuffScan.Run(pid, ids);
+        }
         string follow = null;
         if (args.Length >= 2 && args[1].StartsWith("follow=", StringComparison.OrdinalIgnoreCase))
             follow = args[1].Substring(args[1].IndexOf('=') + 1);
@@ -304,5 +316,153 @@ class SmokeTest
     static object GcTarget(IntPtr handle)
     {
         return System.Runtime.InteropServices.GCHandle.FromIntPtr(handle).Target;
+    }
+}
+
+// Standalone live-memory buff-array locator. Independent of the API on purpose:
+// it validates what the API reads against ground truth from the game client.
+// Scans for a contiguous u16 buff-id sequence, and separately for the player
+// struct (same anchors as the engine), then prints how the two relate.
+static class BuffScan
+{
+    [DllImport("kernel32", SetLastError = true)]
+    static extern IntPtr OpenProcess(uint access, bool inherit, int pid);
+    [DllImport("kernel32", SetLastError = true)]
+    static extern bool ReadProcessMemory(IntPtr h, IntPtr addr, byte[] buf, int size, out int read);
+    [DllImport("kernel32")]
+    static extern bool CloseHandle(IntPtr h);
+    [DllImport("kernel32", SetLastError = true)]
+    static extern int VirtualQueryEx(IntPtr h, IntPtr addr, out MEMORY_BASIC_INFORMATION mbi, int size);
+
+    [StructLayout(LayoutKind.Sequential)]
+    struct MEMORY_BASIC_INFORMATION
+    {
+        public IntPtr BaseAddress, AllocationBase;
+        public uint AllocationProtect;
+        public IntPtr RegionSize;
+        public uint State, Protect, Type;
+    }
+
+    static IntPtr hProc;
+    static uint fxBase;
+
+    static byte[] Read(uint addr, int size)
+    {
+        if (addr == 0 || size <= 0) return null;
+        var b = new byte[size];
+        int r;
+        if (!ReadProcessMemory(hProc, (IntPtr)addr, b, size, out r) || r != size) return null;
+        return b;
+    }
+
+    static uint Read32(uint addr)
+    {
+        byte[] b = Read(addr, 4);
+        return b == null ? 0 : BitConverter.ToUInt32(b, 0);
+    }
+
+    static string U16List(byte[] b, int off, int count)
+    {
+        var sb = new StringBuilder();
+        for (int i = 0; i < count; i++)
+        {
+            if (off + i * 2 + 2 > b.Length) break;
+            ushort v = BitConverter.ToUInt16(b, off + i * 2);
+            sb.Append(' ').Append(v == 0x00FF ? "  ." : v.ToString().PadLeft(3));
+        }
+        return sb.ToString();
+    }
+
+    // walks all committed readable regions, invoking cb(buf, position, absoluteAddr)
+    static void ForEachRegion(Func<byte[], int, uint, bool> cb)
+    {
+        var mbi = new MEMORY_BASIC_INFORMATION();
+        int mbiSize = Marshal.SizeOf(typeof(MEMORY_BASIC_INFORMATION));
+        byte[] buf = new byte[0x400000 + 0x100];
+        long addr = 0x10000;
+        while (addr < 0x7FFF0000)
+        {
+            if (VirtualQueryEx(hProc, new IntPtr(addr), out mbi, mbiSize) == 0) break;
+            long rbase = mbi.BaseAddress.ToInt64();
+            long rsize = mbi.RegionSize.ToInt64();
+            if (rsize <= 0) break;
+            bool ok = mbi.State == 0x1000 && (mbi.Protect & 0x101) == 0;
+            if (ok && rsize < 0x10000000)
+            {
+                for (long off = 0; off < rsize; off += 0x400000)
+                {
+                    int want = (int)Math.Min(0x400000 + 0x100, rsize - off);
+                    if (want < 0x100) continue;
+                    int got;
+                    if (!ReadProcessMemory(hProc, new IntPtr(rbase + off), buf, want, out got) || got < 0x100) continue;
+                    for (int p = 0; p + 0x100 <= got; p += 2)
+                        if (!cb(buf, p, (uint)(rbase + off + p))) return;
+                }
+            }
+            addr = rbase + rsize;
+            if (addr <= rbase) break;
+        }
+    }
+
+    public static int Run(int pid, ushort[] ids)
+    {
+        hProc = OpenProcess(0x410, false, pid); // QUERY_INFORMATION | VM_READ
+        if (hProc == IntPtr.Zero) { Console.WriteLine("OpenProcess failed"); return 2; }
+        try
+        {
+            foreach (ProcessModule m in Process.GetProcessById(pid).Modules)
+                if (m.ModuleName.Equals("FFXiMain.dll", StringComparison.OrdinalIgnoreCase))
+                    fxBase = (uint)m.BaseAddress.ToInt64();
+            Console.WriteLine("FFXiMain base = 0x{0:X}", fxBase);
+
+            uint ownIdx = Read32(fxBase + 0x664C90 + 0x1C);
+            Console.WriteLine("own index = {0} (0x{0:X})", ownIdx);
+
+            // 1) player-struct candidates (engine anchors: idx@+4, mjob@+0x94, mlvl@+0x98, mhp@+0x60)
+            var pbs = new List<uint>();
+            ForEachRegion((buf, p, a) =>
+            {
+                if (BitConverter.ToUInt32(buf, p) != ownIdx) return true;
+                if (p < 4) return true;
+                byte mjob = buf[p + 0x94 - 4], mlvl = buf[p + 0x98 - 4];
+                uint mhp = BitConverter.ToUInt32(buf, p + 0x60 - 4);
+                if (mjob < 1 || mjob > 22 || mlvl < 1 || mlvl > 99 || mhp == 0 || mhp >= 100000) return true;
+                pbs.Add(a - 4);
+                return pbs.Count < 8;
+            });
+            Console.WriteLine("player-struct candidates: {0}", pbs.Count);
+            foreach (uint pb in pbs)
+            {
+                byte[] w = Read(pb, 0xB0);
+                Console.WriteLine("  pb=0x{0:X8} (fx+0x{1:X}) buffs@+0x1C:{2}", pb,
+                    pb >= fxBase ? pb - fxBase : 0, w != null ? U16List(w, 0x1C, 32) : " <unreadable>");
+            }
+
+            // 2) buff-array candidates: contiguous u16 id sequence
+            var hits = new List<uint>();
+            ForEachRegion((buf, p, a) =>
+            {
+                if (BitConverter.ToUInt16(buf, p) != ids[0]) return true;
+                if (ids.Length > 1 && BitConverter.ToUInt16(buf, p + 2) != ids[1]) return true;
+                hits.Add(a);
+                return hits.Count < 24;
+            });
+            Console.WriteLine("buff sequence [{0}] candidates: {1}", string.Join(",", ids), hits.Count);
+            foreach (uint h in hits)
+            {
+                uint start = h >= 16 ? h - 16 : h;
+                byte[] w = Read(start, 80);
+                var delta = new StringBuilder();
+                foreach (uint pb in pbs)
+                {
+                    long d = (long)h - (long)(pb + 0x1C);
+                    if (Math.Abs(d) <= 0x100) delta.Append(string.Format(" vs pb 0x{0:X8}: {1:+0;-#}", pb, d));
+                }
+                Console.WriteLine("  @0x{0:X8} (fx+0x{1:X}){2}", h, h >= fxBase ? h - fxBase : 0, delta);
+                if (w != null) Console.WriteLine("    ctx[-16..]:{0}", U16List(w, 0, 40));
+            }
+            return 0;
+        }
+        finally { CloseHandle(hProc); }
     }
 }
