@@ -102,6 +102,18 @@ namespace FFXI.Memory.Engine
         /// <summary>Scan all committed readable memory for a value at a fixed stride (used to re-locate the player struct).</summary>
         public uint ScanForU32(uint needle, int stride, Func<byte[], int, bool> extraCheck)
         {
+            return Scan(stride, (buf, p, a) =>
+                BitConverter.ToUInt32(buf, p) == needle && extraCheck(buf, p) ? a : 0);
+        }
+
+        /// <summary>
+        /// Walks all committed readable memory in <paramref name="step"/>-byte increments,
+        /// invoking cb(buffer, position, absoluteAddress). A nonzero return from cb stops
+        /// the walk and becomes the result; 0 means no hit. Buffers carry 0x100 bytes of
+        /// overlap so the callback may read a little past the position.
+        /// </summary>
+        public uint Scan(int step, Func<byte[], int, uint, uint> cb)
+        {
             var mbi = new MEMORY_BASIC_INFORMATION();
             int mbiSize = Marshal.SizeOf(typeof(MEMORY_BASIC_INFORMATION));
             byte[] buf = new byte[0x400000 + 0x100];
@@ -121,10 +133,10 @@ namespace FFXI.Memory.Engine
                         if (want < 0x100) continue;
                         int got;
                         if (!ReadProcessMemory(Handle, new IntPtr(rbase + off), buf, want, out got) || got < 0x100) continue;
-                        for (int p = 0; p + 0x100 <= got; p += stride)
+                        for (int p = 0; p + 0x100 <= got; p += step)
                         {
-                            if (BitConverter.ToUInt32(buf, p) == needle && extraCheck(buf, p))
-                                return (uint)(rbase + off + p);
+                            uint hit = cb(buf, p, (uint)(rbase + off + p));
+                            if (hit != 0) return hit;
                         }
                     }
                 }

@@ -472,6 +472,11 @@ namespace FFXI.Memory
         Sirvente = 220,
         Dirge = 221,
         Scherzo = 222,
+
+        /// <summary>Pining Nocturne debuff (enemy song).</summary>
+        Nocturne = 223,
+
+        Marcato = 231,
         Auto_Regen = 233,
         Auto_Refresh = 234,
         Fishing_Imagery = 235,
@@ -495,7 +500,14 @@ namespace FFXI.Memory
         No_Weapons_Armor = 259,
         No_Support_Job = 260,
         No_Job_Abilities = 261,
+
+        /// <summary>Alias for <see cref="No_Job_Abilities"/> (Windower name: impairment). Blocks job abilities.</summary>
+        Impairment = 261,
+
         No_Magic_Casting = 262,
+
+        /// <summary>Alias for <see cref="No_Magic_Casting"/> (Windower name: Omerta). Blocks all magic.</summary>
+        Omerta = 262,
         Penalty_to_Attributes = 263,
         Pathos = 264,
         Flurry = 265,
@@ -718,20 +730,19 @@ namespace FFXI.Memory
         Endrain = 487,
         Enaspir = 488,
         Afterglow = 489,
-        Imminent_Strikes = 490,
-        MNK_SP2 = 491,
+        Brazen_Rush = 490,
+        Inner_Strength = 491,
         Asylum = 492,
         Subtle_Sorcery = 493,
-        Encomium = 494,
-        THF_SP2 = 495,
-        Righteous_Guard = 496,
-        DRK_SP2 = 497,
-        BST_SP2 = 498,
-        Malinconico = 499,
-        Instinctive_Aim = 500,
+        Stymie = 494,
+        Intervene = 496,
+        Soul_Enslavement = 497,
+        Unleash = 498,
+        Clarion_Call = 499,
+        Overkill = 500,
         Yaegasumi = 501,
-        Tengen = 502,
-        Rouse_Wyvern = 503,
+        Mikage = 502,
+        Fly_High = 503,
         Astral_Conduit = 504,
         Unbridled_Wisdom = 505,
         Three_To_One = 506,
@@ -743,7 +754,9 @@ namespace FFXI.Memory
     }
 
     /// <summary>
-    /// Equipment slot indices.
+    /// Equipment slot indices, in the client/Windower equipment-table order
+    /// (live-confirmed). Windower name equivalents: Ear1 = left_ear,
+    /// Ear2 = right_ear, Ring1 = left_ring, Ring2 = right_ring.
     /// </summary>
     public enum EquipmentSlot
     {
@@ -766,7 +779,9 @@ namespace FFXI.Memory
     }
 
     /// <summary>
-    /// Inventory/storage container ids (0-based).
+    /// Inventory/storage container ids (0-based, live-confirmed against Windower's
+    /// res/bags.lua). Wardrobes 1–8 are the only containers besides Inventory that
+    /// equipment can be worn from.
     /// </summary>
     public enum StorageContainer
     {
@@ -783,6 +798,11 @@ namespace FFXI.Memory
         Wardrobe2 = 10,
         Wardrobe3 = 11,
         Wardrobe4 = 12,
+        Wardrobe5 = 13,
+        Wardrobe6 = 14,
+        Wardrobe7 = 15,
+        Wardrobe8 = 16,
+        Recycle = 17,
     }
 
     /// <summary>

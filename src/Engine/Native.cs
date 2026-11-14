@@ -150,10 +150,15 @@ namespace FFXI.Memory.Engine
             return inst.Mem.Write(DataSources.FollowStateAddr(inst) + 0x29, new byte[] { follow ? (byte)1 : (byte)0 });
         }
 
-        // ---------- cast bar (live-verified 2026-11-13, Stoneskin cast polls) ----------
+        // ---------- cast bar ----------
         // The cast bar is the "gauge" UI element. Static slot Fx+0x579334 points at its
-        // element record; +0x1C = fill ratio float: ramps ~0.05 -> 1.00 during a cast and
-        // reads exactly 1.0 when idle (matches CurePlease's while (Percent < 1) wait loop).
+        // element record; +0x1C = fill ratio float. Live-verified semantics (Stoneskin
+        // polls; BRD songs with fast-cast gear and NiTro via SmokeTest castbar mode):
+        // reads exactly 1.0 when idle; ramps ~0 -> 1 at the BASE cast time while
+        // casting, so a fast-cast-adjusted cast completes mid-ramp and the value then
+        // FREEZES (e.g. 0.25) until the next cast starts (reset to ~0) or a slow idle
+        // timer returns it to 1.0. Detection: dip < 1 = cast started; frozen mid-ramp
+        // = cast completed (fast cast); snap back to 1.0 mid-ramp = interrupted.
 
         private static float ReadCastBarRatio(IntPtr apiObject)
         {
@@ -489,9 +494,102 @@ namespace FFXI.Memory.Engine
             return true;
         }
 
+        // ---------- equipment table ----------
+        // The client's 16-record equipment table (record layout in DataSources) has no
+        // stable pointer chain on the current client, so it is located by content
+        // signature: scan for any currently-equipped item id (bag flag 0x05) and
+        // validate each candidate table by cross-checking every record against the
+        // bag contents. The address is cached per instance; each call lightly
+        // revalidates the cache (>= 4 matching records) and a full rescan happens
+        // only when the cache goes stale (gear set reallocation, zone change).
+
+        /// <summary>
+        /// Scores a candidate equipment table: every non-empty record must name a
+        /// valid (bag, slot) whose current bag contents match the record's item id.
+        /// Returns the number of matching records, or -1 when structurally invalid.
+        /// </summary>
+        private static int ValidateEquipmentTable(Instance inst, byte[] bags, uint tableAddr)
+        {
+            if (bags == null) return -1;
+            byte[] t = inst.Mem.Read(tableAddr, DataSources.EQUIP_TABLE_SIZE);
+            if (t == null) return -1;
+            int score = 0;
+            for (int i = 0; i < DataSources.EQUIP_COUNT; i++)
+            {
+                int bag, slot, id;
+                DataSources.ParseEquipmentRecord(t, i, out bag, out slot, out id);
+                if (bag == 0 && slot == 0 && id == 0) continue; // empty slot
+                if (bag >= DataSources.BAG_COUNT || slot >= DataSources.SLOT_COUNT) return -1;
+                int so = bag * DataSources.BAG_STRIDE + slot * DataSources.SLOT_STRIDE;
+                if (so + 2 > bags.Length) return -1;
+                if (BitConverter.ToUInt16(bags, so) != id) return -1;
+                score++;
+            }
+            return score;
+        }
+
+        private static uint FindEquipmentTable(Instance inst, byte[] bags)
+        {
+            if (inst.EquipTable != 0 && ValidateEquipmentTable(inst, bags, inst.EquipTable) >= 4)
+                return inst.EquipTable;
+            inst.EquipTable = 0;
+            if (inst.EquipScanCooldown > 0) { inst.EquipScanCooldown--; return 0; }
+
+            // Anchors: everything the bags flag as equipped (0x05). The bag0-slot0
+            // 0xFFFF sentinel ("empty ammo slot") is not a real item.
+            var anchor = new bool[65536];
+            int anchors = 0;
+            for (int b = 0; b < DataSources.BAG_COUNT; b++)
+            {
+                for (int s = 0; s < DataSources.SLOT_COUNT; s++)
+                {
+                    int so = b * DataSources.BAG_STRIDE + s * DataSources.SLOT_STRIDE;
+                    if (so + 0xD > bags.Length) break;
+                    if (bags[so + 0xC] != 0x05) continue;
+                    int id = BitConverter.ToUInt16(bags, so);
+                    if (id == 0 || id == 0xFFFF) continue;
+                    if (!anchor[id]) { anchor[id] = true; anchors++; }
+                }
+            }
+            if (anchors == 0) return 0;
+
+            // Any anchor id occurrence may be a table record's id word at +6; try the
+            // record at every slot index and validate the whole candidate table.
+            var seen = new HashSet<uint>();
+            uint table = inst.Mem.Scan(2, (buf, p, a) =>
+            {
+                if (!anchor[BitConverter.ToUInt16(buf, p)]) return 0;
+                for (int idx = 0; idx < DataSources.EQUIP_COUNT; idx++)
+                {
+                    long t = (long)a - idx * DataSources.EQUIP_STRIDE - 6;
+                    if (t <= 0 || t >= 0x7FFF0000) continue;
+                    if (!seen.Add((uint)t)) continue;
+                    if (ValidateEquipmentTable(inst, bags, (uint)t) >= 8) return (uint)t;
+                }
+                return 0;
+            });
+            if (table != 0) inst.EquipTable = table;
+            else inst.EquipScanCooldown = 50; // don't rescan on every polled call
+            return table;
+        }
+
         public static bool GetEquippedItem(IntPtr apiObject, int slotId, byte[] lpBuffer)
         {
-            return false; // TODO: equipment-slot source not located on current client
+            var inst = Get(apiObject);
+            if (inst == null || lpBuffer == null || slotId < 0 || slotId >= DataSources.EQUIP_COUNT) return false;
+            byte[] bags = DataSources.ReadBags(inst);
+            if (bags == null) return false;
+            uint table = FindEquipmentTable(inst, bags);
+            if (table == 0) return false;
+            byte[] t = inst.Mem.Read(table + (uint)(slotId * DataSources.EQUIP_STRIDE), DataSources.EQUIP_STRIDE);
+            if (t == null) return false;
+            int bag, slot, id;
+            DataSources.ParseEquipmentRecord(t, 0, out bag, out slot, out id);
+            Array.Clear(lpBuffer, 0, Math.Min(0x2C, lpBuffer.Length));
+            if (id == 0 && bag == 0 && slot == 0) return true; // empty equipment slot
+            byte[] o = DataSources.BuildContainerItem(bags, bag, slot, false);
+            Array.Copy(o, lpBuffer, Math.Min(o.Length, lpBuffer.Length));
+            return true;
         }
 
         public static bool SetBazaarPrice(IntPtr apiObject, int price) { return false; }
@@ -707,32 +805,54 @@ namespace FFXI.Memory.Engine
 
         public static bool HasAbility(IntPtr apiObject, uint id)
         {
+            // The LuaCore known-ability mask is indexed by the raw ability id
+            // (live-verified 2026-11-14 against windower.ffxi.get_abilities():
+            // Soul Voice 25, Nightingale 163, Troubadour 164, Pianissimo 229,
+            // Marcato 284, Clarion Call 332). Resource IAbility.ID carries the
+            // native convention abilityId + 512 (Nightingale = 675), which is
+            // what legacy callers pass — map it back. Player JA ids are all
+            // < 512 (ids 512+ in the resources are pet commands).
             var inst = Get(apiObject);
-            return inst != null && DataSources.BitTest(DataSources.ReadMask(inst, 0x337BC, 0x200), id);
+            if (inst == null) return false;
+            uint bit = id >= 512 ? id - 512 : id;
+            return DataSources.BitTest(DataSources.ReadMask(inst, 0x337BC, 0x200), bit);
         }
 
         public static bool HasSpell(IntPtr apiObject, uint id)
         {
+            // NB: "known" means "ever learned on any job" — the client mask is
+            // account-wide (Windower's get_spells() exposes the same mask and also
+            // lists e.g. Cure III on a BRD who once leveled WHM). Callers must
+            // additionally gate on the spell's job/level requirement.
             var inst = Get(apiObject);
             return inst != null && DataSources.BitTest(DataSources.ReadMask(inst, 0x3335C, 0x80), id);
         }
 
         public static bool HasTrait(IntPtr apiObject, uint id)
         {
+            // TODO: trait source unverified — this tests the ability mask, which is
+            // almost certainly wrong for traits. Left as-is until a real consumer
+            // needs it; do not trust the result.
             var inst = Get(apiObject);
             return inst != null && DataSources.BitTest(DataSources.ReadMask(inst, 0x337BC, 0x200), id);
         }
 
         public static bool HasPetCommand(IntPtr apiObject, uint id)
         {
+            // TODO: pet-command region of the mask not yet mapped; the id offset
+            // is unverified. Do not trust the result.
             var inst = Get(apiObject);
             return inst != null && DataSources.BitTest(DataSources.ReadMask(inst, 0x337BC, 0x200), id);
         }
 
         public static bool HasWeaponSkill(IntPtr apiObject, uint id)
         {
+            // Weapon-skill unlock bits live at 1024 + wsId in the same mask
+            // (live-verified 2026-11-14: bits 1024+{7,18,22,52,57,67,99,107,123,129}
+            // matched the character's unlocked WS list; unlocks are account-wide,
+            // like spells).
             var inst = Get(apiObject);
-            return inst != null && DataSources.BitTest(DataSources.ReadMask(inst, 0x337BC, 0x200), id);
+            return inst != null && DataSources.BitTest(DataSources.ReadMask(inst, 0x337BC, 0x200), 1024 + id);
         }
 
         public static bool GetJobPoints(IntPtr apiObject, int jobId, byte[] buffer)

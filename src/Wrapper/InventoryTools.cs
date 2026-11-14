@@ -121,10 +121,10 @@ namespace FFXI.Memory
             }
 
             /// <summary>
-            /// Reads the item equipped in the specified equipment slot. Currently returns a zeroed struct (no data source located on the current game client).
+            /// Reads the item equipped in the specified equipment slot. Live-verified on the current game client.
             /// </summary>
-            /// <param name="slotId">Equipment slot id.</param>
-            /// <returns>An <see cref="InventoryItem"/> struct, or a zeroed struct if unavailable.</returns>
+            /// <param name="slotId">Equipment slot id (0-based <see cref="EquipmentSlot"/> value).</param>
+            /// <returns>An <see cref="InventoryItem"/> struct, or a zeroed struct if the slot is empty or the equipment table is unavailable.</returns>
             public InventoryItem GetEquippedItem(int slotId)
             {
                 byte[] array = new byte[Marshal.SizeOf(typeof(InventoryItem))];

@@ -896,12 +896,12 @@ namespace FFXI.Memory
         }
 
         /// <summary>
-        /// Currently returns false (equipment-slot source not located on the current game client).
+        /// Reads the item equipped in the specified equipment slot. Live-verified on the current game client.
         /// </summary>
         /// <param name="apiObject">The opaque instance handle.</param>
-        /// <param name="slotId">Equipment slot id.</param>
-        /// <param name="lpBuffer">Output buffer to receive the item struct bytes.</param>
-        /// <returns>true on success; otherwise false.</returns>
+        /// <param name="slotId">Equipment slot id (0-based <see cref="EquipmentSlot"/> value).</param>
+        /// <param name="lpBuffer">Output buffer to receive the item struct bytes (zeroed for an empty slot).</param>
+        /// <returns>true on success (including empty slots); false when the equipment table is unavailable.</returns>
         public static bool GetEquippedItem(IntPtr apiObject, int slotId, byte[] lpBuffer)
         {
             return FFXI.Memory.Engine.Native.GetEquippedItem(apiObject, slotId, lpBuffer);
@@ -1165,7 +1165,9 @@ namespace FFXI.Memory
         /// Live-verified on the current client.
         /// </summary>
         /// <param name="apiObject">The opaque instance handle.</param>
-        /// <param name="id">Ability id to test.</param>
+        /// <param name="id">Ability id to test; accepts both the raw id (Windower's
+        /// job_abilities id, e.g. 163 for Nightingale) and the resource <see cref="IAbility.ID"/>
+        /// (raw id + 512, e.g. 675) — the two are mapped to the same mask bit.</param>
         /// <returns>true if the ability is learned; otherwise false.</returns>
         public static bool HasAbility(IntPtr apiObject, uint id)
         {

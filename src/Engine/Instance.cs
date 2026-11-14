@@ -47,6 +47,10 @@ namespace FFXI.Memory.Engine
         private uint _playerStruct;
         private int _scanCooldown;
 
+        // ---- equipment table (located by content scan in Native.FindEquipmentTable) ----
+        internal uint EquipTable;
+        internal int EquipScanCooldown;
+
         // ---- Windower shared-memory views (Zero when not running under Windower) ----
         public readonly IntPtr KbView;        // WindowerMMFKeyboardHandler_<pid>
         public readonly IntPtr ConsoleView;   // WindowerMMFConsoleHandler_<pid>

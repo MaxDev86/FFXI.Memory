@@ -179,6 +179,9 @@ namespace FFXI.Memory.Engine
             return b != null ? b[0] : 0;
         }
 
+        // Raw value is in 1/60 s units: the client stores time = 60 * packet_seconds
+        // and displays (value + 59) / 60 (XiPackets 0x0119). Same rounding here so the
+        // returned seconds match the in-game menu (e.g. raw 35950 -> 600 s = 10 min).
         public static int GetAbilityRecast(Instance inst, int index)
         {
             if (index < 0 || index >= 32) return 0;
@@ -186,7 +189,7 @@ namespace FFXI.Memory.Engine
             if (ctx == 0) return 0;
             uint arr = inst.Mem.Read32(ctx + 0x230);
             byte[] b = arr != 0 ? inst.Mem.Read(arr + (uint)(index * 4), 4) : null;
-            return b != null ? (int)U32(b, 0) : 0;
+            return b != null ? (int)((U32(b, 0) + 59) / 60) : 0;
         }
 
         public static int GetSpellRecast(Instance inst, int index)
@@ -234,10 +237,11 @@ namespace FFXI.Memory.Engine
         }
 
         /// <summary>Builds the 0x2C-byte InventoryItem image for one slot.</summary>
-        public static byte[] BuildContainerItem(byte[] bags, int bag, int slot)
+        public static byte[] BuildContainerItem(byte[] bags, int bag, int slot, bool requireEnabled = true)
         {
             var o = new byte[0x2C];
-            if (!BagEnabled(bags, bag) || slot < 0 || slot >= SLOT_COUNT) return o;
+            if (requireEnabled && !BagEnabled(bags, bag)) return o;
+            if (bag < 0 || bag >= BAG_COUNT || slot < 0 || slot >= SLOT_COUNT) return o;
             int so = bag * BAG_STRIDE + slot * SLOT_STRIDE;
             if (so + SLOT_STRIDE > bags.Length) return o;
             Array.Copy(bags, so, o, 0, 2);        // Id
@@ -247,6 +251,26 @@ namespace FFXI.Memory.Engine
             Array.Copy(bags, so + 8, o, 0xC, 4);  // Price
             Array.Copy(bags, so + 0xD, o, 0x10, 0x18); // Extra (first 24 of 28 bytes)
             return o;
+        }
+
+        // ---------- equipment table ----------
+        // 16 records x 0xC bytes: u16 bag @+0, u16 zero @+2, u16 slot @+4, u16 itemId @+6,
+        // u16 zero @+8, u16 zero @+0xA; an all-zero record is an empty slot. Record N maps
+        // to EquipmentSlot N (Main=0 .. Back=15). No stable pointer chain to the table was
+        // found on the current client, so it is located by content-signature scan
+        // (Engine.Native.FindEquipmentTable) and validated against the bag contents.
+        // Live-verified 2026-11-14 (D:\Code\tmp\equiphunt4.txt): 15/15 records matched a
+        // GearSwap export, including gear equipped straight out of a wardrobe bag.
+        public const int EQUIP_COUNT = 16;
+        public const int EQUIP_STRIDE = 0xC;
+        public const int EQUIP_TABLE_SIZE = EQUIP_COUNT * EQUIP_STRIDE;
+
+        public static void ParseEquipmentRecord(byte[] t, int i, out int bag, out int slot, out int id)
+        {
+            int o = i * EQUIP_STRIDE;
+            bag = U16(t, o);
+            slot = U16(t, o + 4);
+            id = U16(t, o + 6);
         }
 
         // ---------- player info ----------

@@ -1,0 +1,8 @@
+{
+  "profiles": {
+    "SmokeTest": {
+      "commandName": "Project",
+      "commandLineArgs": "40956 maskdump"
+    }
+  }
+}

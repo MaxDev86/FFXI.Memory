@@ -32,6 +32,89 @@ class SmokeTest
             for (int i = 0; i < parts.Length; i++) ids[i] = ushort.Parse(parts[i]);
             return BuffScan.Run(pid, ids);
         }
+        if (args.Length >= 2 && args[1].StartsWith("equipscan=", StringComparison.OrdinalIgnoreCase))
+        {
+            // equipscan=<itemId>[,<equipSlotIndex>] — item must be EQUIPPED; slot index
+            // is its equipment slot (2 = ranged/instrument default; 0 = main, 1 = sub...).
+            var parts = args[1].Substring(args[1].IndexOf('=') + 1)
+                .Split(new[] { ',' }, StringSplitOptions.RemoveEmptyEntries);
+            ushort itemId = ushort.Parse(parts[0]);
+            int slotIdx = parts.Length > 1 ? int.Parse(parts[1]) : 2;
+            return EquipScan.Run(pid, itemId, slotIdx);
+        }
+        if (args.Length >= 2 && args[1].Equals("maskdump", StringComparison.OrdinalIgnoreCase))
+        {
+            return MaskDump.Run(pid);
+        }
+        if (args.Length >= 2 && args[1].StartsWith("castbar", StringComparison.OrdinalIgnoreCase))
+        {
+            // castbar[=seconds]: high-frequency poller (5 ms) that watches the whole
+            // window and summarizes each cast as one event line (start / min ratio /
+            // duration) — NiTro-speed casts are sub-second, so per-change printing at
+            // human pace would miss them. Sing/cast in-game at any point while it runs.
+            // If an in-game cast bar visibly appears but no event is logged, the gauge
+            // read is broken for that cast type or session.
+            int seconds = 60;
+            int eq = args[1].IndexOf('=');
+            if (eq >= 0) seconds = int.Parse(args[1].Substring(eq + 1));
+            try
+            {
+                var watchApi = new EliteAPI(pid);
+                L("castbar: polling every 5ms for " + seconds + "s — cast in-game at any time");
+                var sw = System.Diagnostics.Stopwatch.StartNew();
+                bool inCast = false;
+                double castStart = 0;
+                float minRatio = 1f;
+                int events = 0;
+                while (sw.Elapsed < TimeSpan.FromSeconds(seconds))
+                {
+                    float v = watchApi.CastBar.Percent;
+                    double t = sw.Elapsed.TotalSeconds;
+                    if (!inCast)
+                    {
+                        if (v >= 0f && v < 0.98f)
+                        {
+                            inCast = true;
+                            castStart = t;
+                            minRatio = v;
+                        }
+                    }
+                    else
+                    {
+                        if (v >= 0f && v < minRatio) minRatio = v;
+                        if (v >= 0.99f)
+                        {
+                            events++;
+                            L(string.Format("  cast #{0}: start={1,6:0.000}s  min={2:0.000}  duration={3:0.000}s",
+                                events, castStart, minRatio, t - castStart));
+                            inCast = false;
+                        }
+                    }
+                    System.Threading.Thread.Sleep(5);
+                }
+                L("castbar: done — " + events + " cast event(s) observed");
+                return 0;
+            }
+            catch (Exception e) { L("castbar watch failed: " + e); return 2; }
+        }
+        if (args.Length >= 2 && args[1].Equals("ability", StringComparison.OrdinalIgnoreCase))
+        {
+            // ability: exercises the wrapper resource + mask path (Resources.GetAbility ->
+            // Player.HasAbility) that reports Nightingale "not learned" inside Cure-Please,
+            // while raw mask reads (maskdump) show bit 163 set.
+            try
+            {
+                var probeApi = new EliteAPI(pid);
+                EliteAPI.IAbility ab = probeApi.Resources.GetAbility("Nightingale", 0);
+                L(string.Format("resource Nightingale: ID={0} TimerID={1} Type={2}", ab.ID, ab.TimerID, ab.Type));
+                L(string.Format("HasAbility(675)={0} HasAbility(163)={1} HasAbility(25)={2}",
+                    probeApi.Player.HasAbility(675), probeApi.Player.HasAbility(163), probeApi.Player.HasAbility(25)));
+                L(string.Format("HasSpell(398)={0} HasSpell(378)={1} HasSpell(3)={2}",
+                    probeApi.Player.HasSpell(398), probeApi.Player.HasSpell(378), probeApi.Player.HasSpell(3)));
+                return 0;
+            }
+            catch (Exception e) { L("ability probe failed: " + e); return 2; }
+        }
         string follow = null;
         if (args.Length >= 2 && args[1].StartsWith("follow=", StringComparison.OrdinalIgnoreCase))
             follow = args[1].Substring(args[1].IndexOf('=') + 1);
@@ -199,6 +282,21 @@ class SmokeTest
             if (it != null) L(string.Format("bag0 slot1: id={0} idx={1} count={2} flag={3}", it.Id, it.Index, it.Count, it.Flag));
         }
         catch (Exception e) { L("inv ex: " + e); }
+
+        try
+        {
+            var eq = new StringBuilder("Equipped:");
+            for (int s = 0; s < 16; s++)
+            {
+                var ei = api.Inventory.GetEquippedItem(s);
+                if (ei == null || ei.Id == 0 || ei.Id == 65535) continue;
+                var res = api.Resources.GetItem(ei.Id);
+                string nm = res != null && res.Name != null && res.Name.Length > 0 ? res.Name[0] : "?";
+                eq.Append(string.Format(" {0}=#{1}({2})", ((EquipmentSlot)s).ToString(), ei.Id, nm));
+            }
+            L(eq.ToString());
+        }
+        catch (Exception e) { L("equip ex: " + e); }
 
         try
         {
@@ -460,6 +558,537 @@ static class BuffScan
                 }
                 Console.WriteLine("  @0x{0:X8} (fx+0x{1:X}){2}", h, h >= fxBase ? h - fxBase : 0, delta);
                 if (w != null) Console.WriteLine("    ctx[-16..]:{0}", U16List(w, 0, 40));
+            }
+            return 0;
+        }
+        finally { CloseHandle(hProc); }
+    }
+}
+
+// Standalone equipment-table locator. Ground truth for implementing
+// InventoryTools.GetEquippedItem: Windower exposes 16 (slot, bag) pairs via
+// get_items().equipment, so the client keeps an array somewhere near the bags.
+// Strategy: find the given EQUIPPED item's bag-0 slot index from the known bag
+// struct (LuaCore chain), then hunt for a 16-entry (slot, bag) table whose
+// entry at the item's equipment-slot index matches, trying strides 2/4 and
+// both byte orders. Validates all 16 entries (bag 0..17, slot 0..80, or empty).
+static class EquipScan
+{
+    [DllImport("kernel32", SetLastError = true)]
+    static extern IntPtr OpenProcess(uint access, bool inherit, int pid);
+    [DllImport("kernel32", SetLastError = true)]
+    static extern bool ReadProcessMemory(IntPtr h, IntPtr addr, byte[] buf, int size, out int read);
+    [DllImport("kernel32")]
+    static extern bool CloseHandle(IntPtr h);
+
+    const int BAG_STRIDE = 0xCA8, SLOT_STRIDE = 0x28, SLOT_COUNT = 81, BAG_COUNT = 18;
+
+    static string SlotName(int i)
+    {
+        return ((EquipmentSlot)i).ToString();
+    }
+
+    static IntPtr hProc;
+
+    static byte[] Read(uint addr, int size)
+    {
+        if (addr == 0 || size <= 0) return null;
+        var b = new byte[size];
+        int r;
+        if (!ReadProcessMemory(hProc, (IntPtr)addr, b, size, out r) || r != size) return null;
+        return b;
+    }
+
+    static uint Read32(uint addr)
+    {
+        byte[] b = Read(addr, 4);
+        return b == null ? 0 : BitConverter.ToUInt32(b, 0);
+    }
+
+    static bool EntryValid(int slot, int bag)
+    {
+        return (slot == 0 && bag == 0) || (slot > 0 && slot < SLOT_COUNT && bag >= 0 && bag < BAG_COUNT);
+    }
+
+    // Decodes one 16-entry table at region offset off with the given geometry; null when invalid.
+    static int[,] TryTable(byte[] region, int off, int stride, bool swapped)
+    {
+        if (off < 0 || off + 16 * stride > region.Length) return null;
+        var t = new int[16, 2];
+        for (int i = 0; i < 16; i++)
+        {
+            int a = off + i * stride, b = a + (stride == 2 ? 1 : 2);
+            int first = stride == 2 ? region[a] : BitConverter.ToUInt16(region, a);
+            int second = stride == 2 ? region[b] : BitConverter.ToUInt16(region, b);
+            int slot = swapped ? second : first;
+            int bag = swapped ? first : second;
+            if (!EntryValid(slot, bag)) return null;
+            t[i, 0] = slot; t[i, 1] = bag;
+        }
+        return t;
+    }
+
+    public static int Run(int pid, ushort itemId, int equipSlotIdx)
+    {
+        hProc = OpenProcess(0x410, false, pid); // QUERY_INFORMATION | VM_READ
+        if (hProc == IntPtr.Zero) { Console.WriteLine("OpenProcess failed (run as admin)"); return 2; }
+        try
+        {
+            uint luaBase = 0;
+            foreach (ProcessModule m in Process.GetProcessById(pid).Modules)
+                if (m.ModuleName.Equals("LuaCore.dll", StringComparison.OrdinalIgnoreCase))
+                    luaBase = (uint)m.BaseAddress.ToInt64();
+            if (luaBase == 0) { Console.WriteLine("LuaCore.dll not found — is Windower loaded?"); return 3; }
+            Console.WriteLine("LuaCore base = 0x{0:X}", luaBase);
+
+            uint ctx = Read32(luaBase + 0x1CB710);
+            uint bagBase = Read32(ctx + 0x50);
+            Console.WriteLine("ctx=0x{0:X8} bagBase=0x{1:X8}", ctx, bagBase);
+            if (bagBase == 0) { Console.WriteLine("bagBase null — not logged in?"); return 4; }
+
+            byte[] bags = Read(bagBase, 0x19560);
+            if (bags == null) { Console.WriteLine("bags unreadable"); return 5; }
+
+            // Sanity: per-bag nonzero slot counts, so we can tell whether the
+            // bag struct itself is being read correctly at all.
+            var counts = new StringBuilder("bag counts:");
+            for (int b = 0; b < BAG_COUNT; b++)
+            {
+                int n = 0;
+                for (int s = 0; s < SLOT_COUNT; s++)
+                    if (bags[b * BAG_STRIDE + s * SLOT_STRIDE] != 0 || bags[b * BAG_STRIDE + s * SLOT_STRIDE + 1] != 0) n++;
+                counts.Append(' ').Append(b).Append('=').Append(n);
+            }
+            Console.WriteLine(counts.ToString());
+
+            // Sample the first occupied bag-0 slots (id/index/flag) as a layout sanity check.
+            int shown = 0;
+            for (int s = 0; s < SLOT_COUNT && shown < 8; s++)
+            {
+                int so = s * SLOT_STRIDE;
+                if (bags[so] == 0 && bags[so + 1] == 0) continue;
+                Console.WriteLine("  bag0 slot {0}: id={1} idx={2} flag=0x{3:X2}", s,
+                    BitConverter.ToUInt16(bags, so), BitConverter.ToUInt16(bags, so + 2), bags[so + 0xC]);
+                shown++;
+            }
+
+            // Candidate (bag, slot) pairs holding the item — search ALL bags, since
+            // gear equipped from wardrobe does not sit in bag 0.
+            var slots = new List<KeyValuePair<int, int>>(); // (slot, bag)
+            for (int b = 0; b < BAG_COUNT; b++)
+            {
+                for (int s = 0; s < SLOT_COUNT; s++)
+                {
+                    int so = b * BAG_STRIDE + s * SLOT_STRIDE;
+                    if (BitConverter.ToUInt16(bags, so) == itemId)
+                    {
+                        slots.Add(new KeyValuePair<int, int>(s, b));
+                        Console.WriteLine("item {0} at bag {1} slot {2}: idx={3} flag=0x{4:X2} count={5}",
+                            itemId, b, s, BitConverter.ToUInt16(bags, so + 2), bags[so + 0xC], BitConverter.ToUInt32(bags, so + 4));
+                    }
+                }
+            }
+            if (slots.Count == 0)
+            {
+                Console.WriteLine("item {0} not found in any bag", itemId);
+                return 6;
+            }
+
+            // Everything flagged equipped (0x05) across all bags — Route A ground truth.
+            var equippedIds = new HashSet<int>();
+            Console.WriteLine("equipped (flag 0x05) entries:");
+            for (int b = 0; b < BAG_COUNT; b++)
+            {
+                for (int s = 0; s < SLOT_COUNT; s++)
+                {
+                    int so = b * BAG_STRIDE + s * SLOT_STRIDE;
+                    if (bags[so + 0xC] == 0x05)
+                    {
+                        Console.WriteLine("  bag {0} slot {1}: id={2}", b, s, BitConverter.ToUInt16(bags, so));
+                        equippedIds.Add(BitConverter.ToUInt16(bags, so));
+                    }
+                }
+            }
+
+            // Search window around the bags for the 16-entry table. Read in 4 KB
+            // chunks: the struct can abut an unmapped page, so one big read fails.
+            var chunks = new List<KeyValuePair<uint, byte[]>>();
+            for (long a = (long)bagBase - 0x4000; a < (long)bagBase + 0x1E000; a += 0x1000)
+            {
+                if (a < 0) continue;
+                byte[] c = Read((uint)a, 0x1000);
+                if (c != null) chunks.Add(new KeyValuePair<uint, byte[]>((uint)a, c));
+            }
+            Console.WriteLine("readable 4 KB chunks around bagBase: {0}", chunks.Count);
+
+            int hits = 0;
+            foreach (KeyValuePair<uint, byte[]> chunk in chunks)
+            {
+                byte[] region = chunk.Value;
+                foreach (KeyValuePair<int, int> anchor in slots)
+                {
+                    foreach (int stride in new[] { 2, 4 })
+                    {
+                        foreach (bool swapped in new[] { false, true })
+                        {
+                            for (int off = 0; off + 16 * stride <= region.Length; off += 2)
+                            {
+                                int[,] t = TryTable(region, off, stride, swapped);
+                                if (t == null) continue;
+                                if (t[equipSlotIdx, 0] != anchor.Key || t[equipSlotIdx, 1] != anchor.Value) continue;
+
+                                hits++;
+                                uint abs = (uint)(chunk.Key + off);
+                                Console.WriteLine("HIT table @0x{0:X8} (bagBase{1:+0x;-0x}) stride={2}{3} (equip slot {4}={5})",
+                                    abs, (long)abs - bagBase, stride, swapped ? " swapped" : "", equipSlotIdx, SlotName(equipSlotIdx));
+                                var sb = new StringBuilder();
+                                for (int i = 0; i < 16; i++)
+                                {
+                                    int itemAt = t[i, 0] == 0 ? 0 : BitConverter.ToUInt16(bags, t[i, 1] * BAG_STRIDE + t[i, 0] * SLOT_STRIDE);
+                                    sb.Append(string.Format(" {0}={1}/{2}#{3}", SlotName(i), t[i, 0], t[i, 1], itemAt));
+                                }
+                                Console.WriteLine("  entries:" + sb);
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (hits > 0)
+            {
+                Console.WriteLine(hits + " candidate table(s)");
+                return 0;
+            }
+
+            Console.WriteLine("no table near bagBase — hunting the whole process...");
+            int rc = FullHunt(bagBase, bags, slots, equipSlotIdx);
+            if (rc == 0)
+            {
+                return 0;
+            }
+
+            Console.WriteLine("pair hunt failed — trying id-table encodings...");
+            return IdTableHunt(ctx, bags, equippedIds, itemId, equipSlotIdx);
+        }
+        finally { CloseHandle(hProc); }
+    }
+
+        // Process-wide hunt: the anchor pair is the user's equipped item at a known
+        // equipment-slot index; a real table aligns so that entry[anchorIdx] equals it.
+        // Candidates are scored by how many of the 16 entries are known equipped pairs.
+        static int FullHunt(uint bagBase, byte[] bags, List<KeyValuePair<int, int>> anchors, int anchorIdx)
+        {
+            var known = new HashSet<int>();
+            foreach (KeyValuePair<int, int> p in anchors) known.Add((p.Key << 8) | p.Value);
+
+            int anchorSlot = anchors[0].Key, anchorBag = anchors[0].Value;
+            var patterns = new[]
+            {
+                new[] { (byte)anchorSlot, (byte)anchorBag },                 // stride 2, (slot,bag)
+                new[] { (byte)anchorBag, (byte)anchorSlot },                 // stride 2, swapped
+                new[] { (byte)anchorSlot, (byte)0, (byte)anchorBag, (byte)0 }, // stride 4, (slot,bag)
+                new[] { (byte)anchorBag, (byte)0, (byte)anchorSlot, (byte)0 }, // stride 4, swapped
+            };
+
+            int hits = 0;
+            var seen = new HashSet<uint>();
+            ForEachCommittedRegion((buf, p, a) =>
+            {
+                for (int pi = 0; pi < patterns.Length; pi++)
+                {
+                    byte[] pat = patterns[pi];
+                    bool m = true;
+                    for (int k = 0; k < pat.Length; k++)
+                        if (buf[p + k] != pat[k]) { m = false; break; }
+                    if (!m) continue;
+
+                    int stride = pi < 2 ? 2 : 4;
+                    bool swapped = (pi & 1) == 1;
+                    long tableStart = (long)a - (long)anchorIdx * stride;
+                    if (tableStart <= 0 || seen.Contains((uint)tableStart)) continue;
+                    seen.Add((uint)tableStart);
+
+                    byte[] raw = Read((uint)tableStart, 16 * stride);
+                    if (raw == null) continue;
+                    int[,] t = TryTable(raw, 0, stride, swapped);
+                    if (t == null) continue;
+                    if (t[anchorIdx, 0] != anchorSlot || t[anchorIdx, 1] != anchorBag) continue;
+
+                    int score = 0;
+                    for (int i = 0; i < 16; i++)
+                        if (known.Contains((t[i, 0] << 8) | t[i, 1])) score++;
+                    if (score < 5) continue;
+
+                    hits++;
+                    Console.WriteLine("HIT table @0x{0:X8} (bagBase{1:+0x;-0x}) stride={2}{3} score={4}/16",
+                        (uint)tableStart, (long)tableStart - bagBase, stride, swapped ? " swapped" : "", score);
+                    var sb = new StringBuilder();
+                    for (int i = 0; i < 16; i++)
+                    {
+                        int itemAt = t[i, 0] == 0 ? 0 : BitConverter.ToUInt16(bags, t[i, 1] * BAG_STRIDE + t[i, 0] * SLOT_STRIDE);
+                        sb.Append(string.Format(" {0}={1}/{2}#{3}", SlotName(i), t[i, 0], t[i, 1], itemAt));
+                    }
+                    Console.WriteLine("  entries:" + sb);
+                }
+                return true;
+            });
+
+            Console.WriteLine(hits == 0 ? "full hunt: no table found" : "full hunt: " + hits + " table(s)");
+            return hits == 0 ? 8 : 0;
+        }
+
+        // Second encoding family: the table may store item IDS directly (32 bytes of
+        // u16, or fixed-size records with the id at offset 0). Anchor: entry[anchorIdx]
+        // == anchorId; every other entry must be empty (0/0xFFFF) or a known equipped id.
+        static int IdTableHunt(uint ctx, byte[] bags, HashSet<int> equippedIds, int anchorId, int anchorIdx)
+        {
+            int[] strides = { 2, 4, 8, 0xC, 0x10, 0x18, 0x28, 0x30 };
+            int hits = 0;
+            var seen = new HashSet<uint>();
+
+            ForEachCommittedRegion((buf, p, a) =>
+            {
+                if (BitConverter.ToUInt16(buf, p) != anchorId) return true;
+
+                foreach (int stride in strides)
+                {
+                    long tableStart = (long)a - (long)anchorIdx * stride;
+                    if (tableStart <= 0) continue;
+                    uint key = (uint)tableStart ^ (uint)(stride << 24);
+                    if (seen.Contains(key)) continue;
+                    seen.Add(key);
+
+                    byte[] raw = Read((uint)tableStart, 16 * stride);
+                    if (raw == null) continue;
+
+                    int score = 0;
+                    bool valid = true;
+                    var ids = new int[16];
+                    var distinct = new HashSet<int>();
+                    for (int i = 0; i < 16; i++)
+                    {
+                        int id = BitConverter.ToUInt16(raw, i * stride);
+                        ids[i] = id;
+                        if (id == 0 || id == 0xFFFF) continue;
+                        if (!equippedIds.Contains(id)) { valid = false; break; }
+                        score++;
+                        distinct.Add(id);
+                    }
+
+                    // ≥2 distinct ids: a repeated single id is a cache, not the table.
+                    if (!valid || score < 8 || distinct.Count < 2 || ids[anchorIdx] != anchorId) continue;
+
+                    hits++;
+                    Console.WriteLine("HIT id-table @0x{0:X8} stride=0x{1:X} score={2}/16", (uint)tableStart, stride, score);
+                    var sb = new StringBuilder();
+                    for (int i = 0; i < 16; i++)
+                    {
+                        sb.Append(string.Format(" {0}=#{1}", SlotName(i), ids[i]));
+                    }
+                    Console.WriteLine("  entries:" + sb);
+
+                    AnalyzeTable(ctx, (uint)tableStart, stride, raw);
+                    return hits >= 1 ? false : true; // deep-dive the first good table, then stop
+                }
+                return true;
+            });
+
+            Console.WriteLine(hits == 0 ? "id hunt: no table found" : "id hunt: " + hits + " table(s)");
+            return hits == 0 ? 8 : 0;
+        }
+
+        // Deep-dive on a confirmed table: full per-entry decode, who points at it from
+        // the LuaCore ctx struct, and a process-wide scan for referring pointers.
+        static void AnalyzeTable(uint ctx, uint table, int stride, byte[] raw)
+        {
+            Console.WriteLine("  --- full entry decode (stride 0x{0:X}) ---", stride);
+            for (int i = 0; i < 16; i++)
+            {
+                var w = new StringBuilder();
+                for (int k = 0; k + 2 <= stride; k += 2)
+                {
+                    w.Append(' ').Append(BitConverter.ToUInt16(raw, i * stride + k).ToString("X4"));
+                }
+                Console.WriteLine("  {0,-6}:{1}", SlotName(i), w);
+            }
+
+            uint lo = table - 0x200, hi = table + 0x200;
+            byte[] ctxb = Read(ctx, 0x400);
+            if (ctxb != null)
+            {
+                for (int o = 0; o + 4 <= ctxb.Length; o += 4)
+                {
+                    uint v = BitConverter.ToUInt32(ctxb, o);
+                    if (v >= lo && v <= hi)
+                    {
+                        Console.WriteLine("  ctx+0x{0:X3} = 0x{1:X8} -> table{2:+0x;-0x}", o, v, (long)v - table);
+                    }
+                }
+            }
+            else
+            {
+                Console.WriteLine("  ctx unreadable");
+            }
+
+            Console.WriteLine("  scanning for pointers to table window (this takes a bit)...");
+            int refs = 0;
+            ForEachCommittedRegion((buf, p, a) =>
+            {
+                if (p % 4 != 0) return true;
+                uint v = BitConverter.ToUInt32(buf, p);
+                if (v < lo || v > hi) return true;
+                Console.WriteLine("  referer @0x{0:X8} = 0x{1:X8} -> table{2:+0x;-0x}", a, v, (long)v - table);
+                return ++refs < 32;
+            });
+            Console.WriteLine("  referrers: {0}", refs);
+        }
+
+        [DllImport("kernel32", SetLastError = true)]
+        static extern int VirtualQueryEx(IntPtr h, IntPtr addr, out MEMORY_BASIC_INFORMATION mbi, int size);
+
+        [StructLayout(LayoutKind.Sequential)]
+        struct MEMORY_BASIC_INFORMATION
+        {
+            public IntPtr BaseAddress, AllocationBase;
+            public uint AllocationProtect;
+            public IntPtr RegionSize;
+            public uint State, Protect, Type;
+        }
+
+        // Walks all committed readable regions, invoking cb(buf, position, absoluteAddr).
+        // Positions step by 2; buffers carry 0x100 bytes of overlap context.
+        static void ForEachCommittedRegion(Func<byte[], int, uint, bool> cb)
+        {
+            var mbi = new MEMORY_BASIC_INFORMATION();
+            int mbiSize = Marshal.SizeOf(typeof(MEMORY_BASIC_INFORMATION));
+            byte[] buf = new byte[0x100000 + 0x100];
+            long addr = 0x10000;
+            while (addr < 0x7FFF0000)
+            {
+                if (VirtualQueryEx(hProc, new IntPtr(addr), out mbi, mbiSize) == 0) break;
+                long rbase = mbi.BaseAddress.ToInt64();
+                long rsize = mbi.RegionSize.ToInt64();
+                if (rsize <= 0) break;
+                bool ok = mbi.State == 0x1000 && (mbi.Protect & 0x101) == 0;
+                if (ok && rsize < 0x10000000)
+                {
+                    for (long off = 0; off < rsize; off += 0x100000)
+                    {
+                        int want = (int)Math.Min(0x100000 + 0x100, rsize - off);
+                        if (want < 0x100) continue;
+                        int got;
+                        if (!ReadProcessMemory(hProc, new IntPtr(rbase + off), buf, want, out got) || got < 0x100) continue;
+                        for (int p = 0; p + 0x100 <= got; p += 2)
+                            if (!cb(buf, p, (uint)(rbase + off + p))) return;
+                    }
+                }
+                addr = rbase + rsize;
+                if (addr <= rbase) break;
+            }
+        }
+    }
+
+// maskdump: dumps the LuaCore known-spell / known-ability bitmasks and the recast
+// tables so they can be compared against ground truth (in-game menus or
+// windower.ffxi.get_spells() / get_abilities()). Diagnosing: Cure III reported
+// known on BRD/NIN, and Nightingale/Troubadour reported NOT learned on BRD99.
+static class MaskDump
+{
+    [DllImport("kernel32", SetLastError = true)]
+    static extern IntPtr OpenProcess(uint access, bool inherit, int pid);
+    [DllImport("kernel32", SetLastError = true)]
+    static extern bool ReadProcessMemory(IntPtr h, IntPtr addr, byte[] buf, int size, out int read);
+    [DllImport("kernel32")]
+    static extern bool CloseHandle(IntPtr h);
+
+    static IntPtr hProc;
+
+    static byte[] Read(uint addr, int size)
+    {
+        if (addr == 0 || size <= 0) return null;
+        var b = new byte[size];
+        int r;
+        if (!ReadProcessMemory(hProc, (IntPtr)addr, b, size, out r) || r != size) return null;
+        return b;
+    }
+
+    static uint Read32(uint addr)
+    {
+        byte[] b = Read(addr, 4);
+        return b == null ? 0 : BitConverter.ToUInt32(b, 0);
+    }
+
+    static string SetBits(byte[] mask)
+    {
+        var sb = new StringBuilder();
+        for (int i = 0; i < mask.Length * 8; i++)
+            if ((mask[i >> 3] & (1 << (i & 7))) != 0) sb.Append(' ').Append(i);
+        return sb.ToString();
+    }
+
+    // Same bit order as DataSources.BitTest: dword (id>>5), bit (id&31) — identical
+    // to the byte order above, but print both orders for the interesting ids so a
+    // bit-order mismatch is visible at a glance.
+    static string Probe(byte[] mask, string label, params int[] ids)
+    {
+        var sb = new StringBuilder(label + ":");
+        foreach (int id in ids)
+        {
+            bool byteOrder = id < mask.Length * 8 && (mask[id >> 3] & (1 << (id & 7))) != 0;
+            sb.Append(' ').Append(id).Append(byteOrder ? "=1" : "=0");
+        }
+        return sb.ToString();
+    }
+
+    public static int Run(int pid)
+    {
+        hProc = OpenProcess(0x410, false, pid);
+        if (hProc == IntPtr.Zero) { Console.WriteLine("OpenProcess failed (run as admin)"); return 2; }
+        try
+        {
+            uint luaBase = 0;
+            foreach (ProcessModule m in Process.GetProcessById(pid).Modules)
+                if (m.ModuleName.Equals("LuaCore.dll", StringComparison.OrdinalIgnoreCase))
+                    luaBase = (uint)m.BaseAddress.ToInt64();
+            if (luaBase == 0) { Console.WriteLine("LuaCore.dll not found — is Windower loaded?"); return 3; }
+
+            uint ctx = Read32(luaBase + 0x1CB710);
+            uint obj = Read32(ctx + 4);
+            Console.WriteLine("ctx=0x{0:X8} obj=0x{1:X8}", ctx, obj);
+            if (obj == 0) { Console.WriteLine("obj null — not logged in?"); return 4; }
+
+            byte[] spells = Read(obj + 0x3335C, 0x80);
+            byte[] abilities = Read(obj + 0x337BC, 0x200);
+            Console.WriteLine("spell mask {0} bytes, ability mask {1} bytes",
+                spells == null ? -1 : spells.Length, abilities == null ? -1 : abilities.Length);
+
+            if (spells != null)
+            {
+                Console.WriteLine("known SPELL ids:" + SetBits(spells));
+                // Cure=1, Cure II=2, Cure III=3, Cure IV=4, Cure V=5, Cure VI=6,
+                // Army's Paeon=378, Valor Minuet V=398
+                Console.WriteLine(Probe(spells, "spell probes", 1, 2, 3, 4, 5, 6, 378, 398));
+            }
+            if (abilities != null)
+            {
+                Console.WriteLine("known ABILITY ids:" + SetBits(abilities));
+                // Soul Voice=25, Nightingale=163, Troubadour=164, Pianissimo=229,
+                // Marcato=284, Clarion Call=332
+                Console.WriteLine(Probe(abilities, "ability probes", 25, 163, 164, 229, 284, 332));
+            }
+
+            uint times = Read32(ctx + 0x230);
+            uint idsArr = Read32(ctx + 0x234);
+            Console.WriteLine("recast: times=0x{0:X8} ids=0x{1:X8}", times, idsArr);
+            for (int i = 0; i < 32; i++)
+            {
+                byte[] tb = Read(times + (uint)(i * 4), 4);
+                byte[] ib = Read(idsArr + (uint)(i * 8), 4);
+                if (tb == null || ib == null) break;
+                uint t = BitConverter.ToUInt32(tb, 0);
+                uint id = BitConverter.ToUInt32(ib, 0);
+                if (t != 0 || id != 0)
+                    Console.WriteLine("  recast[{0}]: id={1} (byte0={2}) time={3}", i, id, ib[0], t);
             }
             return 0;
         }

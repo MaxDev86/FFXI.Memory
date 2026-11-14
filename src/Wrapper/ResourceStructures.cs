@@ -99,7 +99,8 @@ namespace FFXI.Memory
         public class ISpell
         {
             /// <summary>
-            /// Spell index.
+            /// The real spell id — key for the known-spell bitmask (HasSpell) and the
+            /// recast array (GetSpellRecast). Matches Windower's spells.lua id.
             /// </summary>
             public ushort Index;
 
@@ -145,7 +146,9 @@ namespace FFXI.Memory
             public short[] LevelRequired;
 
             /// <summary>
-            /// Spell id.
+            /// Spell-list id — a SECOND identifier that differs from <see cref="Index"/> for
+            /// songs (e.g. Valor Minuet V: Index 398, ID 763). Do NOT use for HasSpell or
+            /// recast lookups; those are keyed by <see cref="Index"/>.
             /// </summary>
             public ushort ID;
 
