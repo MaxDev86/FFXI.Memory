@@ -747,6 +747,23 @@ namespace FFXI.Memory
         Unbridled_Wisdom = 505,
         Three_To_One = 506,
         Grand_Pas = 507,
+        Widened_Compass = 508,
+        Odyllic_Subterfuge = 509,
+        Ergon_Might = 510,
+        Reive_Mark = 511,
+        Ionis = 512,
+        Bolster = 513,
+        Lasting_Emanation = 515,
+        Ecliptic_Attrition = 516,
+        Collimated_Fervor = 517,
+        Dematerialize = 518,
+        Theurgic_Focus = 519,
+        Blaze_of_Glory = 569,
+        Entrust = 584,
+        /// <summary>
+        /// An Indicolure (Indi-*) aura is active on the geomancer.
+        /// </summary>
+        Colure_Active = 612,
         /// <summary>
         /// Sentinel value indicating no matching status effect.
         /// </summary>
