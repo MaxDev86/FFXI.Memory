@@ -866,6 +866,34 @@ namespace FFXI.Memory.Engine
             Array.Copy(rec, buffer, 6);
             return true;
         }
+
+        // ---------- master level (live-verified 2026-11-16 on three clients) ----------
+        // Per-job master level is a u8 array at Fx+0x9CE2C0, indexed by job id (1..22;
+        // slot 0 unused). Found by signature scan against the in-game Master Levels
+        // menu: Alternate WHM=50/THF=22/BRD=44/BLU=33/COR=40/GEO=33, two other clients
+        // read consistent distinct sets. Sub-job level cap = 49 + ML(main job).
+
+        public static int GetMasterLevel(IntPtr apiObject, int jobId)
+        {
+            var inst = Get(apiObject);
+            if (inst == null || jobId < 1 || jobId > 22) return 0;
+            byte[] b = inst.Mem.Read(inst.Mem.FxBase + 0x9CE2C0 + (uint)jobId, 1);
+            return b == null ? 0 : b[0];
+        }
+
+        // ---------- job levels ----------
+        // The LuaCore player struct carries joblevels[24] at +0x7C (slot 0 unused,
+        // jobs 1..22) — same struct ReadPlayer() already validates and returns.
+
+        public static bool GetJobLevels(IntPtr apiObject, byte[] buffer)
+        {
+            var inst = Get(apiObject);
+            if (inst == null || buffer == null || buffer.Length < 24) return false;
+            byte[] pb = inst.ReadPlayer();
+            if (pb == null || pb.Length < 0x94) return false;
+            Array.Copy(pb, 0x7C, buffer, 0, 24);
+            return true;
+        }
         // ---------- pet info (live-verified 2026-11-13, PUP automaton "Serenade") ----------
         // Cooked pet struct at Fx+0x4840D0 (static in FFXiMain .data): +0x08 owner entity
         // index u16, +0x0C owner server id u32, +0x10 pet entity index u16, +0x12 pet HP%

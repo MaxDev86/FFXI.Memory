@@ -792,6 +792,35 @@ namespace FFXI.Memory
             }
 
             /// <summary>
+            /// Gets the master level (0-50) for a job id (1-22). The main job's master
+            /// level raises the sub-job level cap beyond 49: cap = 49 + ML(main).
+            /// </summary>
+            public int GetMasterLevel(int jobId)
+            {
+                return EliteAPI.GetMasterLevel(_instance, jobId);
+            }
+
+            /// <summary>
+            /// Reads the level of every job: returns 24 bytes, index = job id
+            /// (slot 0 unused, jobs 1..22), or <c>null</c> when the player struct
+            /// is unreadable.
+            /// </summary>
+            public byte[] GetJobLevels()
+            {
+                byte[] buffer = new byte[24];
+                return EliteAPI.GetJobLevels(_instance, buffer) ? buffer : null;
+            }
+
+            /// <summary>Gets the master level of the player's current main job.</summary>
+            public int MainJobMasterLevel
+            {
+                get
+                {
+                    return EliteAPI.GetMasterLevel(_instance, MainJob);
+                }
+            }
+
+            /// <summary>
             /// Gets the local player's server-assigned character id from the party block.
             /// </summary>
             public int ServerId

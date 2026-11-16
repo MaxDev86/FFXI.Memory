@@ -1149,6 +1149,30 @@ namespace FFXI.Memory
         }
 
         /// <summary>
+        /// Reads the master level (0-50) for a job id (1-22).
+        /// Live-verified on the current client.
+        /// </summary>
+        /// <param name="apiObject">The opaque instance handle.</param>
+        /// <param name="jobId">Job id (1 = WAR .. 22 = RUN).</param>
+        /// <returns>The master level, or 0 when unreadable/not mastered.</returns>
+        public static int GetMasterLevel(IntPtr apiObject, int jobId)
+        {
+            return FFXI.Memory.Engine.Native.GetMasterLevel(apiObject, jobId);
+        }
+
+        /// <summary>
+        /// Reads the joblevels[24] array from the player struct: level per job,
+        /// index = job id (slot 0 unused, jobs 1..22).
+        /// </summary>
+        /// <param name="apiObject">The opaque instance handle.</param>
+        /// <param name="buffer">Output buffer (at least 24 bytes).</param>
+        /// <returns>true when the player struct was readable; otherwise false.</returns>
+        public static bool GetJobLevels(IntPtr apiObject, byte[] buffer)
+        {
+            return FFXI.Memory.Engine.Native.GetJobLevels(apiObject, buffer);
+        }
+
+        /// <summary>
         /// Tests whether the specified key item id is set in the key-item bitmask.
         /// Live-verified on the current client.
         /// </summary>

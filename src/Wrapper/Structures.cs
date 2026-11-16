@@ -977,7 +977,8 @@ namespace FFXI.Memory
         public class PartyMember
         {
             /// <summary>
-            /// Member's entity index in the client entity array (0..2303).
+            /// Internal party-list ordinal (not the entity-array slot — live-verified:
+            /// values run 0..17 in struct order and do not match entity indices).
             /// </summary>
             public byte Index;
 
@@ -998,7 +999,10 @@ namespace FFXI.Memory
             public uint ID;
 
             /// <summary>
-            /// Entity index of the member's current target.
+            /// The member's OWN entity-array index (0..2303) — live-verified on the
+            /// current client: every member's TargetIndex matched their entity slot,
+            /// not their combat target. Despite the legacy name, use this for
+            /// distance/entity lookups on the member.
             /// </summary>
             public uint TargetIndex;
 

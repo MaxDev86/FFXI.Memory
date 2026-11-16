@@ -1,5 +1,7 @@
 # Windower dependency — map and removal plan
 
+Design-level rationale and phasing: **Cure-Please/docs/hybrid-architecture.md**.
+
 Status: **Windower 4 is a hard runtime requirement today.** This document maps
 exactly what depends on it, why that trade was made, and the plan to lift it.
 Removal is deliberately deferred until Cure-Please reaches a releasable state;

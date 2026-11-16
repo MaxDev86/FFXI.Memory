@@ -765,6 +765,10 @@ namespace FFXI.Memory
         /// </summary>
         Colure_Active = 612,
         /// <summary>
+        /// Majesty (PLD): the next Cure/Protect/Shell spell affects party members in range.
+        /// </summary>
+        Majesty = 621,
+        /// <summary>
         /// Sentinel value indicating no matching status effect.
         /// </summary>
         Unknown = -1,
