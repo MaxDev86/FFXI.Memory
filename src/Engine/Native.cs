@@ -870,8 +870,8 @@ namespace FFXI.Memory.Engine
         // ---------- master level (live-verified 2026-11-16 on three clients) ----------
         // Per-job master level is a u8 array at Fx+0x9CE2C0, indexed by job id (1..22;
         // slot 0 unused). Found by signature scan against the in-game Master Levels
-        // menu: Alternate WHM=50/THF=22/BRD=44/BLU=33/COR=40/GEO=33, two other clients
-        // read consistent distinct sets. Sub-job level cap = 49 + ML(main job).
+        // menu on one test character (WHM=50/THF=22/BRD=44/BLU=33/COR=40/GEO=33);
+        // two other clients read consistent distinct sets. Sub-job level cap = 49 + ML(main job).
 
         public static int GetMasterLevel(IntPtr apiObject, int jobId)
         {
@@ -894,7 +894,7 @@ namespace FFXI.Memory.Engine
             Array.Copy(pb, 0x7C, buffer, 0, 24);
             return true;
         }
-        // ---------- pet info (live-verified 2026-11-13, PUP automaton "Serenade") ----------
+        // ---------- pet info (live-verified 2026-11-13 with a PUP automaton out) ----------
         // Cooked pet struct at Fx+0x4840D0 (static in FFXiMain .data): +0x08 owner entity
         // index u16, +0x0C owner server id u32, +0x10 pet entity index u16, +0x12 pet HP%
         // u8 and MP% u8, +0x14 pet TP u32 (0..3000, tracks <pettp> exactly), +0x18 pet

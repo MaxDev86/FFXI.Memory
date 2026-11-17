@@ -95,7 +95,7 @@ SetXPosition -> Q=*(E+0xA0), WPM float Q+0x48 (Y/Z/H presumably +0x4C/+0x50/+0x5
 
 ## GetTargetInfo -> TargetInfo, 0x50 bytes
 
-Source: P = *(gb+0x579924). CURRENT CLIENT (live-verified 2026-11-12 targeting Bazek):
+Source: P = *(gb+0x579924). CURRENT CLIENT (live-verified 2026-11-12 targeting another player):
 main target triple at P+0x00/P+0x04/P+0x08; untargeted state is index=0, id=0x04000000.
 v8 read the main target at Q+0x28 of the sub-struct - that is stale (sentinel 0x80FFFFFF).
 Q = *(P+0x2F4) is now treated as the SUB-target struct only; sentinel 0x80FFFFFF = none.
@@ -282,7 +282,7 @@ table as the dialog title/help elements:
   START, type 56 = effect applied. EchoWatch batches under heavy RPM load - don't
   use it for sub-second timing.
 
-## Pet info struct (LIVE-VERIFIED 2026-11-13, PUP automaton "Serenade", pid 40956)
+## Pet info struct (LIVE-VERIFIED 2026-11-13, with a PUP automaton out)
 Cooked pet struct at static **FFXiMain+0x4840D0** (not the raw mode-4 packet copy -
 the raw 0x18-byte copies in the 0x3Fxxxxxx arena go stale; this static struct is the
 one that tracks live). Layout relative to 0x4840D0:
