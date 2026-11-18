@@ -821,6 +821,32 @@ namespace FFXI.Memory
             }
 
             /// <summary>
+            /// Exemplar points the current main job has into its current master level.
+            /// Tracks the main job only and goes stale on a non-mastered main job —
+            /// gate on 2100 spent job points. 0 when unreadable.
+            /// </summary>
+            public uint ExemplarPoints
+            {
+                get
+                {
+                    return EliteAPI.GetExemplarInfo(_instance, out uint current, out _) ? current : 0;
+                }
+            }
+
+            /// <summary>
+            /// Exemplar points the current main job needs for its next master level
+            /// (at ML 50 this is the cap gauge). Same staleness caveat as
+            /// <see cref="ExemplarPoints"/>. 0 when unreadable.
+            /// </summary>
+            public uint ExemplarPointsNeeded
+            {
+                get
+                {
+                    return EliteAPI.GetExemplarInfo(_instance, out _, out uint needed) ? needed : 0;
+                }
+            }
+
+            /// <summary>
             /// Gets the local player's server-assigned character id from the party block.
             /// </summary>
             public int ServerId

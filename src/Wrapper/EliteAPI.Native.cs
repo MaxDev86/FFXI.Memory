@@ -1161,6 +1161,20 @@ namespace FFXI.Memory
         }
 
         /// <summary>
+        /// Reads the current main job's exemplar point progress: points into the current
+        /// master level and points needed for the next. Tracks the main job only and goes
+        /// stale on a non-mastered main job — gate on 2100 spent job points.
+        /// </summary>
+        /// <param name="apiObject">The opaque instance handle.</param>
+        /// <param name="current">Points into the current master level.</param>
+        /// <param name="needed">Points required for the next master level.</param>
+        /// <returns>True when the read succeeded.</returns>
+        public static bool GetExemplarInfo(IntPtr apiObject, out uint current, out uint needed)
+        {
+            return FFXI.Memory.Engine.Native.GetExemplarInfo(apiObject, out current, out needed);
+        }
+
+        /// <summary>
         /// Reads the joblevels[24] array from the player struct: level per job,
         /// index = job id (slot 0 unused, jobs 1..22).
         /// </summary>

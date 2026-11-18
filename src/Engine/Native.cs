@@ -881,6 +881,28 @@ namespace FFXI.Memory.Engine
             return b == null ? 0 : b[0];
         }
 
+        // ---------- exemplar points (live-verified 2026-11-17 on two clients) ----------
+        // Cooked current-job exemplar struct: Fx+0x48684C u32 points into the current
+        // master level, Fx+0x486850 u32 points needed for the next. Verified against the
+        // status panel: RDM main 1,915,452/3,817,561 (50->CAP), then after a job change
+        // THF main 904,594/1,379,407 (43->44) — the struct tracks the CURRENT MAIN JOB
+        // and refreshes on job change. On a non-mastered main job it goes stale (keeps
+        // the previous mastered job's numbers), so callers must gate on the main job
+        // being mastered (2100 spent JP).
+
+        public static bool GetExemplarInfo(IntPtr apiObject, out uint current, out uint needed)
+        {
+            current = 0;
+            needed = 0;
+            var inst = Get(apiObject);
+            if (inst == null) return false;
+            byte[] b = inst.Mem.Read(inst.Mem.FxBase + 0x48684C, 8);
+            if (b == null) return false;
+            current = BitConverter.ToUInt32(b, 0);
+            needed = BitConverter.ToUInt32(b, 4);
+            return true;
+        }
+
         // ---------- job levels ----------
         // The LuaCore player struct carries joblevels[24] at +0x7C (slot 0 unused,
         // jobs 1..22) — same struct ReadPlayer() already validates and returns.
