@@ -7,7 +7,7 @@ namespace FFXI.Memory
     /// the client. This managed replacement mirrors the public surface of the original
     /// FFXI.Memory.dll.
     /// </summary>
-    public partial class EliteAPI
+    public partial class EliteAPI : IDisposable
     {
         private IntPtr _instance;
 
@@ -82,6 +82,22 @@ namespace FFXI.Memory
         /// Releases the native instance handle and clears tool references.
         /// </summary>
         ~EliteAPI()
+        {
+            Cleanup();
+        }
+
+        /// <summary>
+        /// Releases the native instance handle deterministically. Tabs (multi-process
+        /// attachments) open and close API objects, so the finalizer alone is not
+        /// enough — call sites must dispose on detach.
+        /// </summary>
+        public void Dispose()
+        {
+            Cleanup();
+            GC.SuppressFinalize(this);
+        }
+
+        private void Cleanup()
         {
             try
             {
