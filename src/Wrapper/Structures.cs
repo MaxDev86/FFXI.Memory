@@ -62,7 +62,9 @@ namespace FFXI.Memory
             public float Z;
 
             /// <summary>
-            /// Heading in radians.
+            /// Heading in radians. The ground plane is X/Z (Y is height); a facing
+            /// bearing from point A to point B is -atan2(Bz-Az, Bx-Ax)
+            /// (live-calibrated from movement vectors on the current client).
             /// </summary>
             public float H;
 
@@ -82,7 +84,10 @@ namespace FFXI.Memory
             public float SpeedAnimation;
 
             /// <summary>
-            /// Entity status flag word.
+            /// Entity status dword (source offset 0x16C). For mobs, live-verified:
+            /// 0 = idle, 1 = engaged, 2 = dormant/inactive, 3 = dead (corpse lingers
+            /// with a valid ServerID for seconds after death — always check this or
+            /// HealthPercent before treating an entity as a valid target).
             /// </summary>
             public uint Status;
 
