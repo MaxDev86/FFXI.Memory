@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
-    <TargetFrameworks>net48;net10.0-windows</TargetFrameworks>
+    <TargetFramework>net10.0-windows</TargetFramework>
     <OutputType>Library</OutputType>
     <RootNamespace>FFXI.Memory</RootNamespace>
     <AssemblyName>FFXI.Memory</AssemblyName>
@@ -24,10 +24,6 @@
     <EmbeddedResource Include="src/resources.dat">
       <LogicalName>resources.dat</LogicalName>
     </EmbeddedResource>
-  </ItemGroup>
-
-  <ItemGroup Condition="'$(TargetFramework)' == 'net48'">
-    <Reference Include="System.Drawing" />
   </ItemGroup>
 
 </Project>
