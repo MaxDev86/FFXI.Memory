@@ -19,6 +19,13 @@ class SmokeTest
         try { log.WriteLine(s); log.Flush(); } catch { }
     }
 
+    /// <summary>Normalizes an angle to [-pi, pi].</summary>
+    static double NormAngle(double a)
+    {
+        const double twoPi = Math.PI * 2.0;
+        return a - twoPi * Math.Round(a / twoPi);
+    }
+
     static int Main(string[] args)
     {
         try { log = new StreamWriter(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "SmokeTest.log"), false); } catch { }
@@ -97,6 +104,25 @@ class SmokeTest
             }
             catch (Exception e) { L("castbar watch failed: " + e); return 2; }
         }
+        if (args.Length >= 2 && args[1].StartsWith("settarget=", StringComparison.OrdinalIgnoreCase))
+        {
+            // settarget=<index>: exercises Native.SetTarget (game's own setter via
+            // remote thread). index 0 clears the target.
+            int idx = int.Parse(args[1].Substring(args[1].IndexOf('=') + 1));
+            try
+            {
+                var stApi = new EliteAPI(pid);
+                var before = stApi.Target.GetTargetInfo();
+                L(string.Format("before: idx={0} id=0x{1:X8} name={2}", before.TargetIndex, before.TargetId, before.TargetName));
+                bool ok = stApi.Target.SetTarget(idx);
+                var after = stApi.Target.GetTargetInfo();
+                L(string.Format("SetTarget({0}) -> {1}; after: idx={2} id=0x{3:X8} name={4}",
+                    idx, ok, after.TargetIndex, after.TargetId, after.TargetName));
+                stApi.Dispose();
+                return ok ? 0 : 2;
+            }
+            catch (Exception e) { L("settarget failed: " + e); return 2; }
+        }
         if (args.Length >= 2 && args[1].Equals("ability", StringComparison.OrdinalIgnoreCase))
         {
             // ability: exercises the wrapper resource + mask path (Resources.GetAbility ->
@@ -114,6 +140,204 @@ class SmokeTest
                 return 0;
             }
             catch (Exception e) { L("ability probe failed: " + e); return 2; }
+        }
+        if (args.Length >= 2 && args[1].Equals("facing", StringComparison.OrdinalIgnoreCase))
+        {
+            // facing: calibrates the heading convention. Prints player H/X/Y/Z and the
+            // current target's position once per second, plus every plausible bearing
+            // formula. Lock onto a mob in-game (character auto-faces it): the formula
+            // whose (bearing - H) stays ~0 is the correct one.
+            try
+            {
+                var fApi = new EliteAPI(pid);
+                L("facing: sampling 1/s for 60s — lock onto a mob so the character faces it");
+                for (int s = 0; s < 60; s++)
+                {
+                    float px = fApi.Player.X, py = fApi.Player.Y, pz = fApi.Player.Z, ph = fApi.Player.H;
+                    var ti = fApi.Target.GetTargetInfo();
+                    string line = string.Format("player: H={0,7:0.000}  X={1,9:0.00} Y={2,9:0.00} Z={3,9:0.00}", ph, px, py, pz);
+                    if (ti.TargetIndex > 0)
+                    {
+                        var e = fApi.Entity.GetStaticEntity((int)ti.TargetIndex);
+                        double dx = e.X - px, dy = e.Y - py, dz = e.Z - pz;
+                        double b1 = Math.Atan2(dz, dx), b2 = Math.Atan2(dy, dx);
+                        double b3 = Math.Atan2(dx, dy), b4 = Math.Atan2(dx, dz);
+                        line += string.Format(
+                            "  target[{0}] {1} dX={2,7:0.00} dY={3,7:0.00} dZ={4,7:0.00} | atan2(dZ,dX)={5,7:0.000} atan2(dY,dX)={6,7:0.000} atan2(dX,dY)={7,7:0.000} atan2(dX,dZ)={8,7:0.000} | off: {9,6:0.000} {10,6:0.000} {11,6:0.000} {12,6:0.000}",
+                            ti.TargetIndex, e.Name, dx, dy, dz,
+                            b1, b2, b3, b4,
+                            NormAngle(b1 - ph), NormAngle(b2 - ph), NormAngle(b3 - ph), NormAngle(b4 - ph));
+                    }
+                    L(line);
+                    System.Threading.Thread.Sleep(1000);
+                }
+                fApi.Dispose();
+                return 0;
+            }
+            catch (Exception e) { L("facing probe failed: " + e); return 2; }
+        }
+        if (args.Length >= 2 && args[1].Equals("who", StringComparison.OrdinalIgnoreCase))
+        {
+            // who: one-shot sanity read — is the character logged in, which entity slot
+            // is the local player, and what do the first slots of the entity array hold.
+            try
+            {
+                var wApi = new EliteAPI(pid);
+                int lp = wApi.Entity.LocalPlayerIndex;
+                L(string.Format("LocalPlayerIndex={0}  Player.Name='{1}'", lp, wApi.Player.Name));
+                var le = wApi.Entity.GetStaticEntity(lp);
+                L(string.Format("player slot: name='{0}' sid=0x{1:X8} hp%={2} X={3:0.00} Y={4:0.00} Z={5:0.00} H={6:0.000} dist={7:0.0} spawn=0x{8:X8} type={9}",
+                    le.Name, le.ServerID, le.HealthPercent, le.X, le.Y, le.Z, le.H, le.Distance, le.SpawnFlags, le.Type));
+                L("first 32 populated slots:");
+                for (int i = 0; i < 0x900 && i < 2304; i++)
+                {
+                    var en = wApi.Entity.GetStaticEntity(i);
+                    if (en.ServerID == 0) continue;
+                    if (i > 31 && en.Name != wApi.Player.Name) continue;
+                    L(string.Format("  [{0}] '{1}' sid=0x{2:X8} X={3:0.00} Y={4:0.00} Z={5:0.00} H={6:0.000} spawn=0x{7:X8} type={8}",
+                        i, en.Name, en.ServerID, en.X, en.Y, en.Z, en.H, en.SpawnFlags, en.Type));
+                    if (i > 200) break;
+                }
+                wApi.Dispose();
+                return 0;
+            }
+            catch (Exception e) { L("who probe failed: " + e); return 2; }
+        }
+        if (args.Length >= 2 && args[1].Equals("mobs", StringComparison.OrdinalIgnoreCase))
+        {
+            // mobs: full entity-array scan; prints every slot with the monster flag set.
+            try
+            {
+                var mApi = new EliteAPI(pid);
+                var pe = mApi.Entity.GetStaticEntity(mApi.Entity.LocalPlayerIndex);
+                L(string.Format("player[{0}] '{1}' X={2:0.00} Y={3:0.00} Z={4:0.00} H={5:0.000}",
+                    mApi.Entity.LocalPlayerIndex, mApi.Player.Name, pe.X, pe.Y, pe.Z, pe.H));
+                int found = 0, populated = 0;
+                var typeCounts = new Dictionary<int, int>();
+                for (int i = 1; i < 2304; i++)
+                {
+                    var en = mApi.Entity.GetStaticEntity(i);
+                    if (en.ServerID == 0) continue;
+                    populated++;
+                    typeCounts[en.Type] = (typeCounts.ContainsKey(en.Type) ? typeCounts[en.Type] : 0) + 1;
+                    if ((en.SpawnFlags & 0x10) == 0) continue;
+                    found++;
+                    L(string.Format("  [{0}] '{1}' sid=0x{2:X8} hp%={3} X={4:0.00} Y={5:0.00} Z={6:0.00} H={7:0.000} dist={8:0.0}",
+                        i, en.Name, en.ServerID, en.HealthPercent, en.X, en.Y, en.Z, en.H, en.Distance));
+                }
+                var sb = new StringBuilder("populated slots: " + populated + "  types:");
+                foreach (var kv in typeCounts) sb.Append(' ').Append(kv.Key).Append('=').Append(kv.Value);
+                L(sb.ToString());
+                L("mobs found: " + found);
+                mApi.Dispose();
+                return 0;
+            }
+            catch (Exception e) { L("mobs scan failed: " + e); return 2; }
+        }
+        if (args.Length >= 2 && args[1].StartsWith("deathwatch", StringComparison.OrdinalIgnoreCase))
+        {
+            // deathwatch: snapshots every mob-flagged entity's raw struct, then logs
+            // dword diffs (offsets >= 0x60) every 200ms for 120s. Kill mobs while it
+            // runs — the offsets that flip at death / despawn / slot recycle identify
+            // the reliable alive-or-spawned discriminator.
+            try
+            {
+                var dApi = new EliteAPI(pid);
+                const int size = 0x238;
+                var idxs = new List<int>();
+                for (int i = 1; i < 2304; i++)
+                {
+                    var en = dApi.Entity.GetStaticEntity(i);
+                    if (en.ServerID != 0 && (en.SpawnFlags & 0x10) != 0)
+                        idxs.Add(i);
+                }
+                L("deathwatch: tracking " + idxs.Count + " mob slot(s) for 120s — kill one or more now");
+                var prev = new Dictionary<int, byte[]>();
+                foreach (int i in idxs)
+                {
+                    var en = dApi.Entity.GetStaticEntity(i);
+                    L(string.Format("  [{0}] '{1}' sid=0x{2:X8} hp%={3} dist={4:0.0}",
+                        i, en.Name, en.ServerID, en.HealthPercent, en.Distance));
+                }
+                var sw = System.Diagnostics.Stopwatch.StartNew();
+                while (sw.Elapsed.TotalSeconds < 120)
+                {
+                    foreach (int i in idxs)
+                    {
+                        byte[] cur = new byte[size];
+                        if (!dApi.Entity.GetEntityData(i, 0, cur, size)) continue;
+                        byte[] pr;
+                        if (prev.TryGetValue(i, out pr))
+                        {
+                            var sb = new StringBuilder();
+                            for (int o = 0x60; o < size; o += 4)
+                            {
+                                uint a = BitConverter.ToUInt32(pr, o), b = BitConverter.ToUInt32(cur, o);
+                                if (a != b) sb.Append(string.Format(" +{0:X2}:{1:X8}>{2:X8}", o, a, b));
+                            }
+                            if (sb.Length > 0)
+                                L(string.Format("t={0,6:0.0}s [{1}]{2}", sw.Elapsed.TotalSeconds, i, sb));
+                        }
+                        prev[i] = cur;
+                    }
+                    System.Threading.Thread.Sleep(200);
+                }
+                L("deathwatch: done");
+                dApi.Dispose();
+                return 0;
+            }
+            catch (Exception e) { L("deathwatch failed: " + e); return 2; }
+        }
+        if (args.Length >= 2 && args[1].Equals("alive", StringComparison.OrdinalIgnoreCase))
+        {
+            // alive: baseline dump of the deathwatch discriminator fields for every
+            // mob-flagged slot, so we can correlate values with visually alive/dead.
+            try
+            {
+                var aApi = new EliteAPI(pid);
+                L(string.Format("layout: Status=0x{0:X} WarpPointer=0x{1:X} HealthPercent=0x{2:X} Type=0x{3:X}",
+                    (int)Marshal.OffsetOf(typeof(EliteAPI.EntityEntry), "Status"),
+                    (int)Marshal.OffsetOf(typeof(EliteAPI.EntityEntry), "WarpPointer"),
+                    (int)Marshal.OffsetOf(typeof(EliteAPI.EntityEntry), "HealthPercent"),
+                    (int)Marshal.OffsetOf(typeof(EliteAPI.EntityEntry), "Type")));
+                for (int i = 1; i < 2304; i++)
+                {
+                    var en = aApi.Entity.GetStaticEntity(i);
+                    if (en.ServerID == 0 || (en.SpawnFlags & 0x10) == 0) continue;
+                    byte[] raw = new byte[0x238];
+                    if (!aApi.Entity.GetEntityData(i, 0, raw, raw.Length)) continue;
+                    L(string.Format("  [{0}] '{1}' sid=0x{2:X8} hp%={3} type={4} spawn=0x{5:X8} claim=0x{6:X8} +16C=0x{7:X8} +170=0x{8:X8} dist={9:0.0}",
+                        i, en.Name, en.ServerID, en.HealthPercent, en.Type, en.SpawnFlags, en.ClaimID,
+                        BitConverter.ToUInt32(raw, 0x16C),
+                        BitConverter.ToUInt32(raw, 0x170),
+                        en.Distance));
+                }
+                aApi.Dispose();
+                return 0;
+            }
+            catch (Exception e) { L("alive probe failed: " + e); return 2; }
+        }
+        if (args.Length >= 2 && args[1].Equals("party", StringComparison.OrdinalIgnoreCase))
+        {
+            // party: dump the party/alliance member list with entity slots, to verify
+            // that trusts appear and that TargetIndex maps to their entity slot.
+            try
+            {
+                var pApi = new EliteAPI(pid);
+                var members = pApi.Party.GetPartyMembers();
+                L("party members: " + members.Count);
+                foreach (var m in members)
+                {
+                    string entName = "?";
+                    if (m.TargetIndex > 0 && m.TargetIndex < 2304)
+                        entName = pApi.Entity.GetStaticEntity((int)m.TargetIndex).Name;
+                    L(string.Format("  idx={0} member#{1} '{2}' id=0x{3:X8} entitySlot={4} -> '{5}' hp={6}/{7}",
+                        m.Index, m.MemberNumber, m.Name, m.ID, m.TargetIndex, entName, m.CurrentHP, m.CurrentMP));
+                }
+                pApi.Dispose();
+                return 0;
+            }
+            catch (Exception e) { L("party probe failed: " + e); return 2; }
         }
         string follow = null;
         if (args.Length >= 2 && args[1].StartsWith("follow=", StringComparison.OrdinalIgnoreCase))
