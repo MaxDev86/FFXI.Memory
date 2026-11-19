@@ -1,0 +1,41 @@
+# Changelog
+
+Curated, high-level entries — newest first. Update with every commit; commit
+messages carry the detail, this file carries the narrative.
+
+Repo scope (user-set): read/write memory and CALL game functions only — never
+patches. All detour/patching code lives in FFXI.Hooks.
+
+## Unreleased
+- Entity semantics documented (Structures.cs, docs/maps.md equivalents live in
+  docs/autotarget-research.md): Status dword 0=idle / 1=engaged / 2=dormant /
+  3=dead; corpses keep a valid ServerID for ~3 s after death; facing convention
+  (ground plane X/Z, Y is height, bearing = -atan2(dZ, dX), live-calibrated);
+  Type byte does not split ally/enemy; match party members to entities by slot,
+  never by character ID.
+- SetTarget support: signature-located target-write path for picking a target
+  programmatically (no memory patching).
+- SmokeTest probes: who, mobs, facing, deathwatch (struct diffs during kills),
+  alive (discriminator baseline), party (member→entity slot mapping).
+- docs/autotarget-research.md: full record of the targeting research incl. the
+  OPEN issue — wrapper back-pointer (entity +A0) reads 0 for all entities in
+  instanced wave-battlefield content, so wrapper-based targeting is passive there.
+- Consolidated to .NET 10 (net10.0-windows) only; net48 target dropped.
+
+## Committed
+- Exemplar point reads for the current main job.
+- IDisposable on EliteAPI for deterministic per-tab detach.
+- Master level (per-job u8 array at Fx+0x9CE2C0) and job levels (player struct
+  +0x7C); StatusEffect.Majesty; PartyMember field docs corrected (Index vs
+  TargetIndex) — all live-verified.
+- GEO-era status effects in the StatusEffect enum (508-519, 569, 584, 612).
+- LuaCore ctx anchor located by signature scan at attach (a Windower LuaCore
+  rebuild no longer breaks LuaCore-backed reads; fixed RVA kept as fallback).
+  README now states the Windower 4 requirement honestly; docs/windower-dependency.md
+  maps which features need LuaCore vs the Windower MMF vs nothing.
+- Equipment table scan (content-signature, cross-validated against bags),
+  HasAbility raw-id/resource-id acceptance, WS unlock bits at 1024+wsId, recast
+  1/60 s units, cast-bar fast-cast semantics, enum fixes, new SmokeTest modes
+  (maskdump, ability, equipscan, castbar).
+- Attach failure throws a descriptive exception instead of returning null.
+- Initial code commit.
