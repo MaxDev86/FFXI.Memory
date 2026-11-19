@@ -11,6 +11,12 @@ namespace FFXI.Memory
     {
         private IntPtr _instance;
 
+        /// <summary>
+        /// The opaque instance handle. Internal: consumed by the FFXI.Hooks assembly
+        /// (via InternalsVisibleTo), which layers code detours on top of this engine.
+        /// </summary>
+        internal IntPtr Handle { get { return _instance; } }
+
         /// <summary>Gets or sets the auction house tool wrapper. Returns stub defaults by design (listing data is not exposed; AH navigation works via Menu).</summary>
         public AuctionHouseTools AuctionHouse { get; set; }
 

@@ -23,7 +23,7 @@ namespace FFXI.Memory
 
             /// <summary>
             /// Reads the current main target and sub-target information into a <see cref="TargetInfo"/> struct.
-            /// Live-verified on the current game client; <see cref="TargetInfo.LockedOn"/> is always <c>false</c> because the lock-on flag location is unknown.
+            /// Live-verified on the current game client; <see cref="TargetInfo.LockedOn"/> reflects the lock-on flag at P+0x5C.
             /// </summary>
             /// <returns>A <see cref="TargetInfo"/> containing target index, id, name, health percent, and sub-target data.</returns>
             public TargetInfo GetTargetInfo()
@@ -38,14 +38,18 @@ namespace FFXI.Memory
             }
 
             /// <summary>
-            /// Sets the current target by entity index. Currently returns <c>false</c> (the original implementation used a remote-thread call into the game and has not been ported).
+            /// Sets (or with index 0, clears) the current target by calling the game's own
+            /// target setter. Live-verified on the current client.
             /// </summary>
-            /// <param name="index">Entity index (0..2303) to target.</param>
+            /// <param name="index">Entity index (0..2303) to target; 0 clears the target.</param>
             /// <returns><c>true</c> if the target was changed; otherwise, <c>false</c>.</returns>
             public bool SetTarget(int index)
             {
                 return EliteAPI.SetTarget(_instance, index);
             }
+
+            // NB: the target picker/setter detours (autotarget override) live in the
+            // separate FFXI.Hooks assembly — see FFXI.Hooks.TargetHooks.
         }
     }
 }

@@ -1340,15 +1340,20 @@ namespace FFXI.Memory
         }
 
         /// <summary>
-        /// Currently returns false (original used a remote-thread call into the game; not ported).
+        /// Sets (or with index 0, clears) the main target by calling the game's own
+        /// target setter via remote thread. Live-verified on the current client.
         /// </summary>
         /// <param name="apiObject">The opaque instance handle.</param>
-        /// <param name="index">Entity index (0..2303) to target.</param>
+        /// <param name="index">Entity index (0..2303) to target; 0 clears the target.</param>
         /// <returns>true on success; otherwise false.</returns>
         public static bool SetTarget(IntPtr apiObject, int index)
         {
             return FFXI.Memory.Engine.Native.SetTarget(apiObject, index);
         }
+
+        // NB: the target picker/setter DETOURS (InstallTargetPicker, SetTargetOverride,
+        // stats) moved to the separate FFXI.Hooks assembly — FFXI.Memory never patches
+        // game code.
 
         /// <summary>
         /// Currently returns false (no data source located on the current game client).

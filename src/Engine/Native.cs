@@ -984,10 +984,57 @@ namespace FFXI.Memory.Engine
             return true;
         }
 
+        /// <summary>
+        /// Sets (or with index 0, clears) the main target by calling the game's own
+        /// target setter via remote thread — see docs/autotarget-research.md. The setter
+        /// takes the game's target-wrapper object (wrapper+0x70 = entity struct), which
+        /// we look up by walking the targetable-entity wrapper list; writing the target
+        /// triple directly is NOT possible (it is a per-frame mirror and corrupts state).
+        /// Returns true when the target block shows the requested index afterwards.
+        /// </summary>
         public static bool SetTarget(IntPtr apiObject, int index)
         {
-            return false; // TODO: native used a remote-thread call into the game; not ported
+            var inst = Get(apiObject);
+            if (inst == null || index < 0 || index >= 0x900) return false;
+            GameMemory mem = inst.Mem;
+            if (mem.SetTargetFn == 0 || mem.WrapListHead == 0 || mem.TargetObjGlobal == 0) return false;
+            uint p = mem.Read32(mem.TargetObjGlobal);
+            if (p == 0) return false;
+
+            uint wrapper = 0;
+            if (index > 0)
+            {
+                uint ent = mem.Read32(mem.FxBase + Instance.NPCMAP + (uint)(index * 4));
+                if (ent == 0) return false;
+                wrapper = FindTargetWrapper(mem, ent);
+                if (wrapper == 0) return false; // entity not targetable right now
+            }
+
+            byte al;
+            if (!mem.CallRemote(mem.SetTargetFn, p, out al, wrapper, 1, 0)) return false;
+
+            // The setter updates the slot synchronously; verify by result rather than
+            // trusting al (the clear path returns al=0 even on success).
+            uint cur = mem.Read32(p + 0x00);
+            return index == 0 ? cur == 0 : cur == (uint)index;
         }
+
+        /// <summary>Finds the wrapper-list node whose entity (node+0x70) is <paramref name="ent"/>.</summary>
+        private static uint FindTargetWrapper(GameMemory mem, uint ent)
+        {
+            var seen = new HashSet<uint>();
+            uint node = mem.Read32(mem.WrapListHead);
+            for (int i = 0; node != 0 && i < 0x2000 && seen.Add(node); i++)
+            {
+                if (mem.Read32(node + 0x70) == ent) return node;
+                node = mem.Read32(node + 0x54);
+            }
+            return 0;
+        }
+
+        // NB: the target picker/setter DETOURS live in the separate FFXI.Hooks
+        // assembly — FFXI.Memory only reads memory and calls game functions, it never
+        // patches game code.
 
         // ---------- trade menu (inert) ----------
 

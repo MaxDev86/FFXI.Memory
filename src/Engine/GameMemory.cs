@@ -1,5 +1,6 @@
 // GameMemory: process attach + read/write helpers for a 32-bit FFXI (pol.exe) process.
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.Runtime.InteropServices;
 
@@ -17,6 +18,14 @@ namespace FFXI.Memory.Engine
         private static extern bool CloseHandle(IntPtr h);
         [DllImport("kernel32", SetLastError = true)]
         private static extern int VirtualQueryEx(IntPtr h, IntPtr addr, out MEMORY_BASIC_INFORMATION mbi, int size);
+        [DllImport("kernel32", SetLastError = true)]
+        private static extern IntPtr VirtualAllocEx(IntPtr h, IntPtr addr, int size, uint allocType, uint protect);
+        [DllImport("kernel32", SetLastError = true)]
+        private static extern bool VirtualFreeEx(IntPtr h, IntPtr addr, int size, uint freeType);
+        [DllImport("kernel32", SetLastError = true)]
+        private static extern IntPtr CreateRemoteThread(IntPtr h, IntPtr attr, uint stack, IntPtr start, IntPtr param, uint flags, IntPtr tid);
+        [DllImport("kernel32")]
+        private static extern uint WaitForSingleObject(IntPtr h, uint ms);
 
         [StructLayout(LayoutKind.Sequential)]
         private struct MEMORY_BASIC_INFORMATION
@@ -32,6 +41,43 @@ namespace FFXI.Memory.Engine
         public readonly uint FxBase;    // FFXiMain.dll base
         public readonly uint LuaBase;   // LuaCore.dll base (0 when not running under Windower)
 
+        // ---- target setter (resolved by signature scan at attach; 0 = unavailable) ----
+        /// <summary>
+        /// Absolute VA of the game's own target setter (thiscall: ecx = target object P,
+        /// stack args = target-wrapper ptr, 1, 0; wrapper 0 clears the target). Found by
+        /// scanning FFXiMain for the Ashita v4 [target.settarget] call-site pattern; all
+        /// sites must agree on one function and one P global or this stays 0 (fail-safe).
+        /// </summary>
+        public readonly uint SetTargetFn;
+        /// <summary>Absolute VA of the dword global holding the target object P.</summary>
+        public readonly uint TargetObjGlobal;
+        /// <summary>
+        /// Absolute VA of the head of the game's targetable-entity wrapper list
+        /// (next link at node+0x54, entity struct ptr at node+0x70; the entity's own
+        /// +0xA0 points back at its wrapper). The setter takes these wrapper objects,
+        /// not raw entity pointers.
+        /// </summary>
+        public readonly uint WrapListHead;
+
+        /// <summary>
+        /// Absolute VA of the target-picker core (cdecl: pick(a, b, mode) -> wrapper in
+        /// eax). Every "which entity do I target next" decision flows through it, so it
+        /// is the single detour point for replacing the client's autotarget logic.
+        /// Found by the unique prologue signature 83EC5C B9???????? 56 E8.
+        /// </summary>
+        public readonly uint PickerFn;
+
+        /// <summary>
+        /// Absolute VA of the instruction AFTER the strategy dispatcher's tail call to
+        /// the target setter (i.e. the return address seen by the setter when the game's
+        /// on-death autotarget / command strategies pick a target). A detour on the
+        /// setter can compare its caller's return address against this value to filter
+        /// autotarget-initiated target changes from manual (tab-key) ones. 0 when the
+        /// dispatcher tail signature did not resolve uniquely or its call target did
+        /// not match <see cref="SetTargetFn"/> (fail-safe).
+        /// </summary>
+        public readonly uint DispatcherRetAddr;
+
         /// <summary>
         /// RVA of LuaCore's ctx-global (the dword there points at the ctx struct all
         /// LuaCore-backed reads hang off). Located by signature scan at attach so a
@@ -40,9 +86,12 @@ namespace FFXI.Memory.Engine
         /// </summary>
         public readonly uint LuaCtxRva;
 
-        private GameMemory(int pid, IntPtr h, uint fx, uint lua, uint luaCtxRva)
+        private GameMemory(int pid, IntPtr h, uint fx, uint lua, uint luaCtxRva,
+            uint setTargetFn, uint targetObjGlobal, uint wrapListHead, uint pickerFn, uint dispatcherRetAddr)
         {
             Pid = pid; Handle = h; FxBase = fx; LuaBase = lua; LuaCtxRva = luaCtxRva;
+            SetTargetFn = setTargetFn; TargetObjGlobal = targetObjGlobal; WrapListHead = wrapListHead;
+            PickerFn = pickerFn; DispatcherRetAddr = dispatcherRetAddr;
         }
 
         /// <summary>Win32 error from the last failed Attach; 0 on success, -1 when FFXiMain.dll was not found.</summary>
@@ -57,13 +106,17 @@ namespace FFXI.Memory.Engine
                 LastAttachError = Marshal.GetLastWin32Error();
                 return null;
             }
-            uint fx = 0, lua = 0, luaSize = 0;
+            uint fx = 0, lua = 0, luaSize = 0, fxSize = 0;
             try
             {
                 Process p = Process.GetProcessById(pid);
                 foreach (ProcessModule m in p.Modules)
                 {
-                    if (m.ModuleName.Equals("FFXiMain.dll", StringComparison.OrdinalIgnoreCase)) fx = (uint)m.BaseAddress.ToInt64();
+                    if (m.ModuleName.Equals("FFXiMain.dll", StringComparison.OrdinalIgnoreCase))
+                    {
+                        fx = (uint)m.BaseAddress.ToInt64();
+                        fxSize = (uint)m.ModuleMemorySize;
+                    }
                     else if (m.ModuleName.Equals("LuaCore.dll", StringComparison.OrdinalIgnoreCase))
                     {
                         lua = (uint)m.BaseAddress.ToInt64();
@@ -80,7 +133,10 @@ namespace FFXI.Memory.Engine
                 luaCtxRva = Instance.LUACORE_CTX; // last known good (LuaCore build of 2025-11)
             }
 
-            return new GameMemory(pid, h, fx, lua, luaCtxRva);
+            uint setTargetFn, targetObjGlobal, wrapListHead, pickerFn, dispatcherRetAddr;
+            ResolveTargetFns(h, fx, fxSize, out setTargetFn, out targetObjGlobal, out wrapListHead, out pickerFn, out dispatcherRetAddr);
+
+            return new GameMemory(pid, h, fx, lua, luaCtxRva, setTargetFn, targetObjGlobal, wrapListHead, pickerFn, dispatcherRetAddr);
         }
 
         // mov ebx, [ctxGlobal]; mov eax, [ebx+0x40]; cmp byte ptr [eax], 0
@@ -139,6 +195,257 @@ namespace FFXI.Memory.Engine
         }
 
         public void Dispose() { if (Handle != IntPtr.Zero) CloseHandle(Handle); }
+
+        // ---------- target setter resolution (signature scan of FFXiMain) ----------
+
+        // Call site shared by the game's four target-picker wrappers (Ashita v4
+        // ashita.pointers.ini [target.settarget]): the wrappers pick a target, load the
+        // target object P, and tail-call the real setter with (target, 1, 0).
+        //   8B0D???????? 83C408 85C9 74?? 85C0 74?? 6A00 6A01 50 E8
+        // The dword operand at +2 is the P global; the E8 rel32 at +23 resolves to the
+        // setter function. Verified against the current client: exactly 4 sites, all
+        // agreeing on P = Fx+0x579924 and the same setter function.
+        private static readonly byte?[] SetTargetSitePattern =
+        {
+            0x8B, 0x0D, null, null, null, null,   // mov ecx, [Pglobal]
+            0x83, 0xC4, 0x08,                     // add esp, 8
+            0x85, 0xC9,                           // test ecx, ecx
+            0x74, null,                           // jz
+            0x85, 0xC0,                           // test eax, eax
+            0x74, null,                           // jz
+            0x6A, 0x00,                           // push 0
+            0x6A, 0x01,                           // push 1
+            0x50,                                 // push eax
+            0xE8                                  // call setter (rel32 follows)
+        };
+
+        // First-element iterator of the targetable-entity wrapper list; the dword operand
+        // at +3 is the list-head global (next link at node+0x54, entity at node+0x70).
+        // Verified against the current client: exactly 1 hit, head global = Fx+0x47E728.
+        private static readonly byte?[] WrapListIterPattern =
+        {
+            0x56,                                 // push esi
+            0x8B, 0x35, null, null, null, null,   // mov esi, [headGlobal]
+            0x85, 0xF6,                           // test esi, esi
+            0x74, null,                           // jz
+            0x68, null, null, null, null,         // push typeinfo
+            0x8B, 0xCE,                           // mov ecx, esi
+            0xE8, null, null, null, null,         // call typecheck
+            0x84, 0xC0,                           // test al, al
+            0x74, null,                           // jz
+            0x8B, 0x76, 0x54                      // mov esi, [esi+0x54]
+        };
+
+        // Strategy-dispatcher tail call to the setter (the on-death autotarget path):
+        //   53 32DB 85FF 74?? 6A00 6A00 57 8BCE E8????????
+        // push ebx; xor bl,bl; test edi,edi; jz; push 0; push 0; push edi; mov ecx,P; call setter
+        // Verified against the current client: exactly 1 hit at Fx+0x159FCC; the E8 at
+        // match+0x0E targets the setter; the setter's caller return address for this
+        // path is match+0x13.
+        private static readonly byte?[] DispatcherTailPattern =
+        {
+            0x53,                                 // push ebx
+            0x32, 0xDB,                           // xor bl, bl
+            0x85, 0xFF,                           // test edi, edi
+            0x74, null,                           // jz
+            0x6A, 0x00,                           // push 0
+            0x6A, 0x00,                           // push 0
+            0x57,                                 // push edi
+            0x8B, 0xCE,                           // mov ecx, esi
+            0xE8                                  // call setter (rel32 follows)
+        };
+
+        // Setter prologue (current client): mov eax, [esp+4]; sub esp, 8; push ebx.
+        private static readonly byte[] SetTargetPrologue = { 0x8B, 0x44, 0x24, 0x04, 0x83, 0xEC, 0x08, 0x53 };
+
+        // Picker-core prologue: sub esp, 0x5C; mov ecx, [manager global]; push esi; call.
+        // Unique in the current client (exactly 1 hit at Fx+0x83F20); the B9 operand is
+        // the picker manager global, which must point inside the module.
+        private static readonly byte?[] PickerCorePattern =
+        {
+            0x83, 0xEC, 0x5C,                     // sub esp, 0x5C
+            0xB9, null, null, null, null,         // mov ecx, managerGlobal
+            0x56,                                 // push esi
+            0xE8                                  // call getManagerCtx
+        };
+
+        private static byte[] ReadRaw(IntPtr h, uint addr, int size)
+        {
+            byte[] b = new byte[size];
+            int r;
+            return ReadProcessMemory(h, (IntPtr)addr, b, size, out r) && r == size ? b : null;
+        }
+
+        /// <summary>Chunked wildcard scan of a module's memory; returns absolute VAs of every match.</summary>
+        private static List<uint> FindPattern(IntPtr h, uint modBase, uint size, byte?[] pattern)
+        {
+            var hits = new List<uint>();
+            const int chunk = 0x100000;
+            int tail = pattern.Length - 1;
+            byte[] carry = new byte[tail];
+            int carryLen = 0;
+            for (uint off = 0; off < size; off += chunk)
+            {
+                int want = (int)Math.Min(chunk, size - off);
+                byte[] buf = new byte[want];
+                int got;
+                if (!ReadProcessMemory(h, (IntPtr)(modBase + off), buf, want, out got) || got <= 0)
+                {
+                    carryLen = 0;
+                    continue;
+                }
+                byte[] scan = new byte[carryLen + got];
+                Array.Copy(carry, 0, scan, 0, carryLen);
+                Array.Copy(buf, 0, scan, carryLen, got);
+                for (int i = 0; i + pattern.Length <= scan.Length; i++)
+                {
+                    bool m = true;
+                    for (int j = 0; j < pattern.Length; j++)
+                    {
+                        if (pattern[j].HasValue && scan[i + j] != pattern[j].Value) { m = false; break; }
+                    }
+                    if (m) hits.Add(modBase + off + (uint)i - (uint)carryLen);
+                }
+                carryLen = Math.Min(tail, scan.Length);
+                Array.Copy(scan, scan.Length - carryLen, carry, 0, carryLen);
+            }
+            return hits;
+        }
+
+        /// <summary>
+        /// Resolves the game's target setter + the target-wrapper list head by signature
+        /// scan. Fail-safe: any disagreement between call sites, a missing/invalid
+        /// prologue, or an ambiguous list head leaves the outputs 0 (SetTarget disabled).
+        /// </summary>
+        private static void ResolveTargetFns(IntPtr h, uint fx, uint fxSize,
+            out uint setTargetFn, out uint targetObjGlobal, out uint wrapListHead, out uint pickerFn, out uint dispatcherRetAddr)
+        {
+            setTargetFn = 0; targetObjGlobal = 0; wrapListHead = 0; pickerFn = 0; dispatcherRetAddr = 0;
+            if (fxSize < 0x100000) return;
+
+            List<uint> sites = FindPattern(h, fx, fxSize, SetTargetSitePattern);
+            if (sites.Count > 0)
+            {
+                uint fn = 0, pglob = 0;
+                bool ok = true;
+                foreach (uint site in sites)
+                {
+                    byte[] pb = ReadRaw(h, site + 2, 4);
+                    byte[] rb = ReadRaw(h, site + 23, 4);
+                    if (pb == null || rb == null) { ok = false; break; }
+                    uint pg = BitConverter.ToUInt32(pb, 0);
+                    uint f = site + 27 + (uint)BitConverter.ToInt32(rb, 0);
+                    if (fn == 0) { fn = f; pglob = pg; }
+                    else if (fn != f || pglob != pg) { ok = false; break; }
+                }
+                if (ok)
+                {
+                    byte[] pro = ReadRaw(h, fn, SetTargetPrologue.Length);
+                    ok = pro != null;
+                    if (ok)
+                    {
+                        for (int i = 0; i < SetTargetPrologue.Length; i++)
+                        {
+                            if (pro[i] != SetTargetPrologue[i]) { ok = false; break; }
+                        }
+                    }
+                }
+                if (ok) { setTargetFn = fn; targetObjGlobal = pglob; }
+            }
+
+            List<uint> iters = FindPattern(h, fx, fxSize, WrapListIterPattern);
+            uint head = 0;
+            foreach (uint m in iters)
+            {
+                byte[] hb = ReadRaw(h, m + 3, 4);
+                if (hb == null) continue;
+                uint v = BitConverter.ToUInt32(hb, 0);
+                if (v < fx || v >= fx + fxSize) continue; // global must live inside the module
+                if (head == 0) head = v;
+                else if (head != v) { head = 0; break; } // ambiguous -> disabled
+            }
+            wrapListHead = head;
+
+            List<uint> pickers = FindPattern(h, fx, fxSize, PickerCorePattern);
+            if (pickers.Count == 1)
+            {
+                byte[] mb = ReadRaw(h, pickers[0] + 4, 4);
+                if (mb != null)
+                {
+                    uint mgr = BitConverter.ToUInt32(mb, 0);
+                    if (mgr >= fx && mgr < fx + fxSize) pickerFn = pickers[0];
+                }
+            }
+
+            if (setTargetFn != 0)
+            {
+                List<uint> tails = FindPattern(h, fx, fxSize, DispatcherTailPattern);
+                if (tails.Count == 1)
+                {
+                    byte[] rb = ReadRaw(h, tails[0] + 0x0F, 4);
+                    if (rb != null)
+                    {
+                        uint site = tails[0] + 0x0E; // the E8 itself
+                        uint target = site + 5 + (uint)BitConverter.ToInt32(rb, 0);
+                        if (target == setTargetFn) dispatcherRetAddr = site + 5;
+                    }
+                }
+            }
+        }
+
+        // NB: code patching (Patch/AllocCave) lives in FFXI.Hooks — FFXI.Memory only
+        // reads memory and calls game functions; it never modifies target code.
+
+        // ---------- remote-thread call ----------
+
+        /// <summary>
+        /// Calls a thiscall-style game function in the target process via a scratch
+        /// thunk + CreateRemoteThread (the long-standing EliteAPI/Ashita technique):
+        /// pushes <paramref name="args"/> right-to-left, loads ecx, calls, captures al.
+        /// Returns false when the thread could not be run; <paramref name="al"/> is the
+        /// function's al return (0 can still mean success for the target-clear path).
+        /// </summary>
+        public bool CallRemote(uint fn, uint ecx, out byte al, params uint[] args)
+        {
+            al = 0;
+            if (fn == 0) return false;
+            var t = new List<byte>();
+            for (int i = args.Length - 1; i >= 0; i--)
+            {
+                t.Add(0x68);
+                t.AddRange(BitConverter.GetBytes(args[i]));   // push imm32
+            }
+            t.Add(0xB9); t.AddRange(BitConverter.GetBytes(ecx)); // mov ecx, imm32
+            t.Add(0xB8); t.AddRange(BitConverter.GetBytes(fn));  // mov eax, imm32
+            t.AddRange(new byte[] { 0xFF, 0xD0 });               // call eax
+            int resultOff = t.Count + 8;                         // A2+imm32 (5) + xor eax,eax (2) + ret (1)
+            t.Add(0xA2);                                         // mov [imm32], al
+            int addrPatch = t.Count;
+            t.AddRange(new byte[] { 0, 0, 0, 0 });
+            t.AddRange(new byte[] { 0x31, 0xC0, 0xC3 });         // xor eax,eax; ret
+            t.Add(0);                                            // result byte slot
+            byte[] thunk = t.ToArray();
+
+            IntPtr cave = VirtualAllocEx(Handle, IntPtr.Zero, thunk.Length, 0x3000, 0x40); // COMMIT|RESERVE, RWX
+            if (cave == IntPtr.Zero) return false;
+            try
+            {
+                BitConverter.GetBytes((uint)(cave.ToInt64() + resultOff)).CopyTo(thunk, addrPatch);
+                if (!WriteProcessMemory(Handle, cave, thunk, thunk.Length, out _)) return false;
+                IntPtr th = CreateRemoteThread(Handle, IntPtr.Zero, 0, cave, IntPtr.Zero, 0, IntPtr.Zero);
+                if (th == IntPtr.Zero) return false;
+                WaitForSingleObject(th, 5000);
+                CloseHandle(th);
+                byte[] rb = ReadRaw(Handle, (uint)(cave.ToInt64() + resultOff), 1);
+                if (rb == null) return false;
+                al = rb[0];
+                return true;
+            }
+            finally
+            {
+                VirtualFreeEx(Handle, cave, 0, 0x8000); // MEM_RELEASE
+            }
+        }
 
         public bool IsAlive
         {

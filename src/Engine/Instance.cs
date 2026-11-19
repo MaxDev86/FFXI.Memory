@@ -12,7 +12,9 @@ namespace FFXI.Memory.Engine
         public const uint PARTY_BLOCK = 0x664C90;   // 0x8B8 party struct inline at gb+PARTY_BLOCK
         public const uint NPCMAP = 0x481CA0;        // entity pointer array inline at gb+NPCMAP (index * 4)
         public const uint TARGET_ARR = 0x579924;    // dword -> P; main target at P+0/4/8 (idx/id/entptr);
-                                                    // sub-target struct Q = *(P + 0x2F4), triple at Q+0/4/8
+                                                    // P+0x0C = target-wrapper object (game's setter stores it),
+                                                    // P+0x5C = lock-on flag u32; sub-target struct Q = *(P + 0x2F4),
+                                                    // triple at Q+0/4/8. Block is a per-frame mirror: never write.
         public const uint ZONEID_P2 = 0x458290;     // zone id word chain: *(gb+ZONEID_P2) -> P3; word at P3
         public const uint STATS_BLOCK = 0x4867E8;   // live 0x438 player-info struct (stats/mods/atk/def/elems/skills)
                                                     // NB: v8 read FFXiMain+0x3FB000 which the current client leaves zeroed
@@ -54,6 +56,13 @@ namespace FFXI.Memory.Engine
         internal uint EquipTable;
         internal int EquipScanCooldown;
 
+        /// <summary>
+        /// Optional cleanup invoked at the start of Dispose, before the process handle
+        /// drops. FFXI.Hooks registers its detour uninstall here; FFXI.Memory itself
+        /// never patches game code.
+        /// </summary>
+        internal Action<Instance> PreDispose;
+
         // ---- Windower shared-memory views (Zero when not running under Windower) ----
         public readonly IntPtr KbView;        // WindowerMMFKeyboardHandler_<pid>
         public readonly IntPtr ConsoleView;   // WindowerMMFConsoleHandler_<pid>
@@ -70,6 +79,7 @@ namespace FFXI.Memory.Engine
 
         public void Dispose()
         {
+            try { if (PreDispose != null) PreDispose(this); } catch { }
             Mmf.Close(KbView);
             Mmf.Close(ConsoleView);
             Mmf.Close(TextView);

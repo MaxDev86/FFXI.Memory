@@ -82,15 +82,20 @@ namespace FFXI.Memory.Engine
 
         // ---------- target ----------
         // P = *(gb+0x579924). Current client (live-verified 2026-11-12 while targeting):
-        //   main target triple at P+0x00 index u32, P+0x04 id u32, P+0x08 entity ptr;
+        //   main target triple at P+0x00 index u32, P+0x04 server id u32 (= entity
+        //   ServerID at ent+0x78), P+0x08 entity ptr;
         //   untargeted state: index=0, id=0x04000000.
+        //   lock-on flag: u32 at P+0x5C (1=locked; live-verified 2026-11-17 by
+        //   diffing locked vs unlocked on the same target).
+        //   NOTE: this block is a per-frame mirror of the authoritative target
+        //   state - writing it does NOT change the client's target (probe-tested).
         //   v8 read the main target at Q+0x28 of the sub-struct - stale on this client.
         // Q = *(P+0x2F4): sub-target struct; triple at Q+0x00/+0x04/+0x08,
         //   sentinel 0x80FFFFFF when no sub-target.
         public static byte[] ReadTargetBlock(Instance inst)
         {
             uint p = inst.Mem.Read32(inst.Mem.FxBase + Instance.TARGET_ARR);
-            return p != 0 ? inst.Mem.Read(p, 0x40) : null;
+            return p != 0 ? inst.Mem.Read(p, 0x100) : null;
         }
 
         public static byte[] ReadSubTargetBlock(Instance inst)
@@ -112,6 +117,10 @@ namespace FFXI.Memory.Engine
             if (targetIndex == 0 || targetIndex == TARGET_SENTINEL) return o; // no target
             Array.Copy(p, 0x00, o, 0x00, 12);    // TargetIndex/TargetId/TargetEntryPointer
             FillTargetEntity(inst, targetIndex, o, 0x0C, 0x25);
+            if (p.Length >= 0x60)
+            {
+                o[0x4F] = (byte)(U32(p, 0x5C) != 0 ? 1 : 0); // LockedOn (live-verified 2026-11-17)
+            }
             if (q != null && q.Length >= 0x78)
             {
                 uint subIndex = U32(q, 0x00);
@@ -122,7 +131,6 @@ namespace FFXI.Memory.Engine
                     o[0x4E] = 1;                       // HasSubTarget
                 }
             }
-            // o[0x4F] LockedOn: lock-on flag location not yet identified on this client
             return o;
         }
 
