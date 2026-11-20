@@ -281,6 +281,39 @@ namespace FFXI.Memory.Engine
             id = U16(t, o + 6);
         }
 
+        // ---------- local buff expiry times ----------
+        // Incoming 0x63 type 9 copies 0xC0 bytes to BUFF_BLOCK. The first 0x40
+        // bytes are 32 u16 ids; the remaining 0x80 bytes are 32 u32 expiry
+        // timestamps on the 60 Hz Vana'diel clock. Verified against the client UI
+        // code and live Valor Minuet IV (buff 198) on PID 92524.
+        public static byte[] ReadBuffBlock(Instance inst)
+        {
+            byte[] ready = inst.Mem.Read(inst.Mem.BuffReadyFlags, 1);
+            if (ready == null || (ready[0] & 0x10) == 0) return null;
+            return inst.Mem.Read(inst.Mem.BuffBlock, 0xC0);
+        }
+
+        public static EliteAPI.BuffTimeRemaining[] BuildBuffTimes(byte[] block, long unixSeconds)
+        {
+            if (block == null || block.Length < 0xC0) return null;
+            uint nowTicks = unchecked((uint)((unixSeconds - 1009810800L) * 60L));
+            var result = new System.Collections.Generic.List<EliteAPI.BuffTimeRemaining>(32);
+            for (int i = 0; i < 32; i++)
+            {
+                uint timestamp = U32(block, 0x40 + i * 4);
+                if (timestamp == 0) break;
+                ushort id = U16(block, i * 2);
+                if (id == 0xFF) continue;
+                int ticks = unchecked((int)(timestamp - nowTicks));
+                result.Add(new EliteAPI.BuffTimeRemaining
+                {
+                    BuffId = (short)id,
+                    Seconds = Math.Max(0, ticks / 60),
+                });
+            }
+            return result.ToArray();
+        }
+
         // ---------- player info ----------
         /// <summary>Builds the 0x10E-byte PlayerInfo image from the LuaCore player struct.</summary>
         public static byte[] BuildPlayerInfo(byte[] pb)

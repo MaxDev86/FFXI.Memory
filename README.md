@@ -40,7 +40,7 @@ That is all — every class, property and method keeps its original name and sig
 - Consumers: **.NET 10** (`net10.0-windows`)
 - Building from source: .NET 10 SDK (`dotnet build FFXI.Memory.sln`)
 - Current retail FFXI client (offsets are version-specific)
-- **Windower 4 loaded in the game process.** Most player state — buffs, inventory, recasts, known-spell/ability masks, zone/weather/time — is anchored to LuaCore.dll structures that exist only under Windower, and `SendString` uses Windower's shared-memory handlers. Without Windower only the FFXiMain-anchored features work (entities, party, target, cast bar, follow). The LuaCore anchor is signature-scanned at attach, so Windower rebuilds of LuaCore.dll do not break it. See [docs/windower-dependency.md](docs/windower-dependency.md) for the full dependency map and the plan to lift this requirement.
+- **Windower 4 loaded in the game process.** Most player state — buffs, inventory, recasts, known-spell/ability masks, zone/weather/time — is anchored to LuaCore.dll structures that exist only under Windower, and `SendString` uses Windower's shared-memory handlers. Without Windower only the FFXiMain-anchored features work (entities, party, target, cast bar, follow, local buff remaining times). The LuaCore anchor is signature-scanned at attach, so Windower rebuilds of LuaCore.dll do not break it. See [docs/windower-dependency.md](docs/windower-dependency.md) for the full dependency map and the plan to lift this requirement.
 - Administrator rights to read the game process's memory
 
 ## Repository layout

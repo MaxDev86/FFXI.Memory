@@ -781,6 +781,16 @@ namespace FFXI.Memory
             }
 
             /// <summary>
+            /// Reads the local player's active status effects and exact remaining times.
+            /// Returns null when the client buff block is unavailable; an empty array is
+            /// a valid empty buff list. Duplicate ids retain their independent timers.
+            /// </summary>
+            public BuffTimeRemaining[] GetBuffTimes()
+            {
+                return FFXI.Memory.Engine.Native.GetBuffTimes(_instance);
+            }
+
+            /// <summary>
             /// Gets the player's login state (0 = logged out, 2 = in game).
             /// </summary>
             public int LoginStatus

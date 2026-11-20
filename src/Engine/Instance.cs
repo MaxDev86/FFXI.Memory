@@ -18,6 +18,8 @@ namespace FFXI.Memory.Engine
         public const uint ZONEID_P2 = 0x458290;     // zone id word chain: *(gb+ZONEID_P2) -> P3; word at P3
         public const uint STATS_BLOCK = 0x4867E8;   // live 0x438 player-info struct (stats/mods/atk/def/elems/skills)
                                                     // NB: v8 read FFXiMain+0x3FB000 which the current client leaves zeroed
+        public const uint BUFF_BLOCK = 0x486AB4;    // 32 buff ids (u16) then 32 expiry timestamps (u32)
+        public const uint BUFF_READY_FLAGS = 0x4869D4; // bit 0x10 = 0x63 type-9 buff data received
         public const uint LOGIN_OBJ = 0x0;          // TODO: login status object (fed as 0x60->2 in v8)
         public const uint MENU_PTR = 0x622A44;      // dword -> menu object, 0 when no menu open (live-verified):
                                                     //  +0x4C selection index u16 (1-based), +0x58 item count u16,

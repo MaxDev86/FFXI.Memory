@@ -41,8 +41,9 @@ Windower shared memory (dead without Windower):
 
 Loader-independent (work on any client, incl. bare/Ashita):
 
-- Entities, party struct, follow state/destination, cast bar, target —
-  anchored in FFXiMain.dll (game-version-sensitive instead)
+- Entities, party struct, follow state/destination, cast bar, target, and local
+  buff remaining times — anchored in FFXiMain.dll (game-version-sensitive instead).
+  Buff expiry addresses are signature-resolved at attach; presence ids still use LuaCore.
 
 ## Removal plan (after Cure-Please release)
 

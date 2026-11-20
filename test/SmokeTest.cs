@@ -104,6 +104,25 @@ class SmokeTest
             }
             catch (Exception e) { L("castbar watch failed: " + e); return 2; }
         }
+        if (args.Length >= 2 && args[1].Equals("bufftimes", StringComparison.OrdinalIgnoreCase))
+        {
+            try
+            {
+                using var buffApi = new EliteAPI(pid);
+                EliteAPI.BuffTimeRemaining[] buffs = buffApi.Player.GetBuffTimes();
+                if (buffs == null)
+                {
+                    L("bufftimes: client buff block unavailable");
+                    return 2;
+                }
+                L("bufftimes: " + buffs.Length + " active entr" + (buffs.Length == 1 ? "y" : "ies"));
+                for (int i = 0; i < buffs.Length; i++)
+                    L(string.Format("  slot {0}: buff={1} remaining={2}s ({3}m {4}s)",
+                        i, buffs[i].BuffId, buffs[i].Seconds, buffs[i].Seconds / 60, buffs[i].Seconds % 60));
+                return 0;
+            }
+            catch (Exception e) { L("bufftimes failed: " + e); return 2; }
+        }
         if (args.Length >= 2 && args[1].StartsWith("settarget=", StringComparison.OrdinalIgnoreCase))
         {
             // settarget=<index>: exercises Native.SetTarget (game's own setter via

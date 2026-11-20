@@ -7,6 +7,11 @@ Repo scope (user-set): read/write memory and CALL game functions only — never
 patches. All detour/patching code lives in FFXI.Hooks.
 
 ## Unreleased
+- Exact local buff remaining times via `Player.GetBuffTimes()`: 32 independent
+  id/expiry slots from the client's 0x63 type-9 memory block, including duplicate
+  song families and clock-wrap handling. The block and ready flag are resolved by
+  a unique client-getter signature, with verified offsets as fallback. Adds the
+  read-only `SmokeTest <pid> bufftimes` probe.
 - Entity semantics documented (Structures.cs, docs/maps.md equivalents live in
   docs/autotarget-research.md): Status dword 0=idle / 1=engaged / 2=dormant /
   3=dead; corpses keep a valid ServerID for ~3 s after death; facing convention

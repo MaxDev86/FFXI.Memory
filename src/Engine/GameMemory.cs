@@ -86,12 +86,18 @@ namespace FFXI.Memory.Engine
         /// </summary>
         public readonly uint LuaCtxRva;
 
+        /// <summary>Resolved client buff block and its 0x63 type-9 ready-flag byte.</summary>
+        public readonly uint BuffBlock;
+        public readonly uint BuffReadyFlags;
+
         private GameMemory(int pid, IntPtr h, uint fx, uint lua, uint luaCtxRva,
-            uint setTargetFn, uint targetObjGlobal, uint wrapListHead, uint pickerFn, uint dispatcherRetAddr)
+            uint setTargetFn, uint targetObjGlobal, uint wrapListHead, uint pickerFn, uint dispatcherRetAddr,
+            uint buffBlock, uint buffReadyFlags)
         {
             Pid = pid; Handle = h; FxBase = fx; LuaBase = lua; LuaCtxRva = luaCtxRva;
             SetTargetFn = setTargetFn; TargetObjGlobal = targetObjGlobal; WrapListHead = wrapListHead;
             PickerFn = pickerFn; DispatcherRetAddr = dispatcherRetAddr;
+            BuffBlock = buffBlock; BuffReadyFlags = buffReadyFlags;
         }
 
         /// <summary>Win32 error from the last failed Attach; 0 on success, -1 when FFXiMain.dll was not found.</summary>
@@ -135,8 +141,10 @@ namespace FFXI.Memory.Engine
 
             uint setTargetFn, targetObjGlobal, wrapListHead, pickerFn, dispatcherRetAddr;
             ResolveTargetFns(h, fx, fxSize, out setTargetFn, out targetObjGlobal, out wrapListHead, out pickerFn, out dispatcherRetAddr);
+            ResolveBuffBlock(h, fx, fxSize, out uint buffBlock, out uint buffReadyFlags);
 
-            return new GameMemory(pid, h, fx, lua, luaCtxRva, setTargetFn, targetObjGlobal, wrapListHead, pickerFn, dispatcherRetAddr);
+            return new GameMemory(pid, h, fx, lua, luaCtxRva, setTargetFn, targetObjGlobal, wrapListHead, pickerFn, dispatcherRetAddr,
+                buffBlock, buffReadyFlags);
         }
 
         // mov ebx, [ctxGlobal]; mov eax, [ebx+0x40]; cmp byte ptr [eax], 0
@@ -268,6 +276,39 @@ namespace FFXI.Memory.Engine
             0x56,                                 // push esi
             0xE8                                  // call getManagerCtx
         };
+
+        // Getter for the incoming 0x63 type-9 block. Its two absolute operands name
+        // the ready flags and the 0xC0-byte id/timestamp buffer. Unique in the
+        // unpacked current client at Fx+0x99230.
+        private static readonly byte?[] BuffGetterPattern =
+        {
+            0xA0, null, null, null, null,
+            0x24, 0x10,
+            0xF6, 0xD8,
+            0x1B, 0xC0,
+            0x25, null, null, null, null,
+            0xC3,
+        };
+
+        private static void ResolveBuffBlock(IntPtr h, uint fx, uint fxSize,
+            out uint buffBlock, out uint buffReadyFlags)
+        {
+            buffBlock = fx + Instance.BUFF_BLOCK;
+            buffReadyFlags = fx + Instance.BUFF_READY_FLAGS;
+            if (fxSize < 0x100000) return;
+            List<uint> hits = FindPattern(h, fx, fxSize, BuffGetterPattern);
+            if (hits.Count != 1) return;
+            byte[] flagBytes = ReadRaw(h, hits[0] + 1, 4);
+            byte[] blockBytes = ReadRaw(h, hits[0] + 12, 4);
+            if (flagBytes == null || blockBytes == null) return;
+            uint flags = BitConverter.ToUInt32(flagBytes, 0);
+            uint block = BitConverter.ToUInt32(blockBytes, 0);
+            if (flags >= fx && flags < fx + fxSize && block >= fx && block + 0xC0 <= fx + fxSize)
+            {
+                buffBlock = block;
+                buffReadyFlags = flags;
+            }
+        }
 
         private static byte[] ReadRaw(IntPtr h, uint addr, int size)
         {

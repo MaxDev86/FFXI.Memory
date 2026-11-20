@@ -156,6 +156,26 @@ NextMLevelExp u32 = s+0x68.
 | 0xCD | LimitMode u8 |
 | 0xCE | Buffs short[32] |
 
+## Local buff remaining times (FFXiMain, live-verified)
+
+`Player.GetBuffTimes()` reads the client's incoming 0x63 type-9 block directly.
+The unpacked client's handler at Fx+0x99270 copies 0xC0 bytes to Fx+0x486AB4;
+bit 0x10 at Fx+0x4869D4 marks that data ready. `GameMemory.ResolveBuffBlock`
+re-derives both addresses from the unique getter signature at Fx+0x99230 and
+uses those verified offsets only as fallback.
+
+| block off | contents |
+|-----------|----------|
+| 0x00 | 32 status-effect ids, u16 each |
+| 0x40 | 32 expiry timestamps, u32 each, 60 Hz Vana'diel clock |
+
+A zero timestamp terminates the populated slots. Duplicate ids retain separate
+expiry times. Remaining seconds are the signed, wrapping timestamp delta divided
+by 60, rounded down and clamped to zero. The client UI code at Fx+0x229200 reads
+ids at the block base and timestamps at +0x40; its display routine adds 59 before
+dividing by 60 to round up. Live validation on PID 92524 captured Valor Minuet IV
+as buff 198 with a fixed expiry and a countdown decreasing once per second.
+
 ## Zone/weather/time/alliance/menu structs (LuaCore ctx pointers, verified live 2026-11-12)
 ctx = the engine context table resolved by Instance.cs (LuaCore-relative; the
 ctx-global RVA is signature-scanned at attach — GameMemory.LuaCtxRva — with the

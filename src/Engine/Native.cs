@@ -742,6 +742,14 @@ namespace FFXI.Memory.Engine
             return true;
         }
 
+        public static EliteAPI.BuffTimeRemaining[] GetBuffTimes(IntPtr apiObject)
+        {
+            var inst = Get(apiObject);
+            if (inst == null) return null;
+            return DataSources.BuildBuffTimes(
+                DataSources.ReadBuffBlock(inst), DateTimeOffset.UtcNow.ToUnixTimeSeconds());
+        }
+
         public static int GetPlayerZone(IntPtr apiObject)
         {
             var inst = Get(apiObject);

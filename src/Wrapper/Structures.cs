@@ -892,6 +892,19 @@ namespace FFXI.Memory
         }
 
         /// <summary>
+        /// One local-player status effect and its remaining whole seconds.
+        /// Duplicate ids are retained because song families can occupy multiple slots.
+        /// </summary>
+        public sealed class BuffTimeRemaining
+        {
+            /// <summary>Status effect id.</summary>
+            public short BuffId;
+
+            /// <summary>Remaining whole seconds, rounded down and clamped to zero.</summary>
+            public int Seconds;
+        }
+
+        /// <summary>
         /// Job point totals for a single job.
         /// </summary>
         [StructLayout(LayoutKind.Sequential)]
