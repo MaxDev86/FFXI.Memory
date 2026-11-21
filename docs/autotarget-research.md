@@ -180,9 +180,11 @@ resolution cannot race the game.
 
 Harness: the standalone **AutoTarget** app in the FFXI.Hooks repo
 (`AutoTarget.exe <pid> [--scope all|autotarget] [--mode nearest|off|<index>]`) —
-installs both detours, keeps the override armed on the nearest living mob
-(SpawnFlags & 0x10, HP% > 0, min distance), logs every target change, uninstalls
-on exit. Default scope is autotarget-only, so manual tab targeting still works.
+installs both detours, keeps the override armed on the nearest eligible living mob
+(SpawnFlags & 0x10, HP% > 0, coordinate-based distance with a configurable cap and
+% wildcard exclusions), logs every target change, and uninstalls on exit. No eligible
+candidate forces no target rather than falling back to the native picker. Default scope
+is autotarget-only at both picker and setter, so manual tab targeting still works.
 
 - The list contains the local player and NPCs too (subtype vtables differ:
   mobs/players `0x0BF51F40`, NPC `0x0BF51AA0`, plus empty nodes) — matching is by

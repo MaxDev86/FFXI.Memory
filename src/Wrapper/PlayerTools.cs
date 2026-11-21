@@ -811,6 +811,19 @@ namespace FFXI.Memory
             }
 
             /// <summary>
+            /// Reads one allocated merit rank for a job. Group II BRD indices include
+            /// Nightingale = 0 and Troubadour = 1.
+            /// </summary>
+            /// <param name="jobId">Job id (1 = WAR .. 22 = RUN).</param>
+            /// <param name="meritGroup">Merit group (1 or 2).</param>
+            /// <param name="meritIndex">Zero-based merit index within the job's group.</param>
+            /// <returns>The allocated rank, or 0 when unallocated, invalid, or unreadable.</returns>
+            public int GetMeritRank(int jobId, int meritGroup, int meritIndex)
+            {
+                return EliteAPI.GetMeritRank(_instance, jobId, meritGroup, meritIndex);
+            }
+
+            /// <summary>
             /// Reads the level of every job: returns 24 bytes, index = job id
             /// (slot 0 unused, jobs 1..22), or <c>null</c> when the player struct
             /// is unreadable.

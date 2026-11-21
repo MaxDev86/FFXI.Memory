@@ -156,6 +156,32 @@ NextMLevelExp u32 = s+0x68.
 | 0xCD | LimitMode u8 |
 | 0xCE | Buffs short[32] |
 
+## Allocated merit ranks (LuaCore, live-verified)
+
+`Player.GetMeritRank(jobId, meritGroup, meritIndex)` reads allocated ranks from
+**M = *(ctx+0x44)**. LuaCore's `get_player` passes this pointer to its merit-table
+builder (current DLL RVA `0x92DA0`), whose named fields establish the layout. The
+context global itself is still resolved by `GameMemory.FindLuaCtxRva`.
+
+The block has 22 job records per group, 0x20 bytes each, indexed by the standard
+job id (1 = WAR .. 22 = RUN). Each rank is one byte and `meritIndex` is zero-based:
+
+| group | rank address |
+|-------|--------------|
+| I | M + 0xC0 + (jobId - 1) * 0x20 + meritIndex |
+| II | M + 0x400 + (jobId - 1) * 0x20 + meritIndex |
+
+Examples established directly by LuaCore's field names: BRD Group I starts at
+M+0x1E0 (`lullaby_recast`, `finale_recast`, `minne_effect`, `minuet_effect`,
+`madrigal_effect`); BRD Group II starts at M+0x520 with Nightingale at index 0
+and Troubadour at index 1. WAR/RUN record boundaries and every other job's named
+first field follow the same formulas.
+
+VERIFIED LIVE 2026-11-20 on PID 92524: public API reads BRD Group I indices 3/4
+as 5/5 and Group II Nightingale/Troubadour as 5/5. `SmokeTest.exe <pid>
+merits[=jobId]` dumps both records through the public API. A return of 0 can mean
+unallocated or unreadable; invalid job/group/index inputs also return 0.
+
 ## Local buff remaining times (FFXiMain, live-verified)
 
 `Player.GetBuffTimes()` reads the client's incoming 0x63 type-9 block directly.

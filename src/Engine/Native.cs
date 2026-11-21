@@ -875,6 +875,22 @@ namespace FFXI.Memory.Engine
             return true;
         }
 
+        public static int GetMeritRank(IntPtr apiObject, int jobId, int meritGroup, int meritIndex)
+        {
+            var inst = Get(apiObject);
+            if (inst == null || jobId < 1 || jobId > 22 || (meritGroup != 1 && meritGroup != 2)
+                || meritIndex < 0 || meritIndex >= 0x20) return 0;
+
+            // LuaCore's merit-table builder reads M = *(ctx+0x44). Each job has a
+            // 0x20-byte Group I record at M+0xC0 and Group II record at M+0x400.
+            uint meritBlock = inst.MeritStruct;
+            if (meritBlock == 0) return 0;
+            uint offset = (meritGroup == 1 ? 0xC0u : 0x400u)
+                + (uint)((jobId - 1) * 0x20 + meritIndex);
+            byte[] rank = inst.Mem.Read(meritBlock + offset, 1);
+            return rank == null ? 0 : rank[0];
+        }
+
         // ---------- master level (live-verified 2026-11-16 on three clients) ----------
         // Per-job master level is a u8 array at Fx+0x9CE2C0, indexed by job id (1..22;
         // slot 0 unused). Found by signature scan against the in-game Master Levels

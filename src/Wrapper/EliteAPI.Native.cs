@@ -1161,6 +1161,20 @@ namespace FFXI.Memory
         }
 
         /// <summary>
+        /// Reads one allocated merit rank from the local player's job merit records.
+        /// Live-verified on the current client through Windower/LuaCore.
+        /// </summary>
+        /// <param name="apiObject">The opaque instance handle.</param>
+        /// <param name="jobId">Job id (1 = WAR .. 22 = RUN).</param>
+        /// <param name="meritGroup">Merit group (1 or 2).</param>
+        /// <param name="meritIndex">Zero-based merit index within the job's group.</param>
+        /// <returns>The allocated rank, or 0 when unallocated, invalid, or unreadable.</returns>
+        public static int GetMeritRank(IntPtr apiObject, int jobId, int meritGroup, int meritIndex)
+        {
+            return FFXI.Memory.Engine.Native.GetMeritRank(apiObject, jobId, meritGroup, meritIndex);
+        }
+
+        /// <summary>
         /// Reads the current main job's exemplar point progress: points into the current
         /// master level and points needed for the next. Tracks the main job only and goes
         /// stale on a non-mastered main job — gate on 2100 spent job points.

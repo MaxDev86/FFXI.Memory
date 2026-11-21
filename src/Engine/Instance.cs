@@ -100,6 +100,12 @@ namespace FFXI.Memory.Engine
             get { uint ctx = Ctx; return ctx != 0 ? Mem.Read32(ctx + 0x40) : 0; }
         }
 
+        /// <summary>M = *(ctx+0x44): allocated merit ranks; see docs/maps.md.</summary>
+        public uint MeritStruct
+        {
+            get { uint ctx = Ctx; return ctx != 0 ? Mem.Read32(ctx + 0x44) : 0; }
+        }
+
         /// <summary>T = *(ctx+0x0C): dword unix time @+0 (game's own clock source).</summary>
         public uint TimeStruct
         {

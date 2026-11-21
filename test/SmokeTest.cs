@@ -123,6 +123,31 @@ class SmokeTest
             }
             catch (Exception e) { L("bufftimes failed: " + e); return 2; }
         }
+        if (args.Length >= 2 && args[1].StartsWith("merits", StringComparison.OrdinalIgnoreCase))
+        {
+            // merits[=jobId]: dump both 32-byte job merit records; defaults to BRD.
+            int jobId = 10;
+            int eq = args[1].IndexOf('=');
+            if (eq >= 0) jobId = int.Parse(args[1].Substring(eq + 1));
+            try
+            {
+                using var meritApi = new EliteAPI(pid);
+                for (int group = 1; group <= 2; group++)
+                {
+                    var ranks = new string[0x20];
+                    for (int i = 0; i < ranks.Length; i++)
+                        ranks[i] = meritApi.Player.GetMeritRank(jobId, group, i).ToString();
+                    L(string.Format("merits: job={0} group={1} ranks={2}", jobId, group, string.Join(",", ranks)));
+                }
+                if (jobId == 10)
+                {
+                    L(string.Format("BRD Group II: Nightingale={0} Troubadour={1}",
+                        meritApi.Player.GetMeritRank(10, 2, 0), meritApi.Player.GetMeritRank(10, 2, 1)));
+                }
+                return 0;
+            }
+            catch (Exception e) { L("merits failed: " + e); return 2; }
+        }
         if (args.Length >= 2 && args[1].StartsWith("settarget=", StringComparison.OrdinalIgnoreCase))
         {
             // settarget=<index>: exercises Native.SetTarget (game's own setter via
