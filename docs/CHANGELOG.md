@@ -7,6 +7,9 @@ Repo scope (user-set): read/write memory and CALL game functions only — never
 patches. All detour/patching code lives in FFXI.Hooks.
 
 ## Unreleased
+- Player-record resolution validates main/sub job against party slot 0, rejecting stale
+  LuaCore lookalike records that previously produced incorrect jobs, HP/MP maxima, buffs,
+  and stats; live-verified recovery from SAM10/SAM13 to WHM99/SCH59.
 - Exact local buff remaining times via `Player.GetBuffTimes()`: 32 independent
   id/expiry slots from the client's 0x63 type-9 memory block, including duplicate
   song families and clock-wrap handling. The block and ready flag are resolved by

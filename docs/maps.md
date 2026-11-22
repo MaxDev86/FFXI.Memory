@@ -124,6 +124,13 @@ VERIFIED LIVE 2026-11-13: full-memory scan anchored on in-game buffdump ground t
 (Protect=40/Shell=41 + 20 more) located the array at pb+0x1C exactly; marshal layout
 of out+0xCE confirmed via reflection.
 
+Player-record resolution also cross-checks main/sub job against party slot 0
+(record +0x69/+0x6B). This rejects stale lookalike records with a matching entity index
+and plausible vitals. VERIFIED LIVE 2026-11-21 on PID 92524: the initial ctx+0x3C record
+reported SAM10/SAM13, HPMax 1285 and entity-index-like buff values while party slot 0
+reported WHM99/SCH59; job validation redirected the scan to the real record with
+HPMax 4273 and valid buffs. The same check applies to cached and content-scanned records.
+
 Extended fields come from the live 0x438-byte player-info struct at
 **FFXiMain+0x4867E8** (verified live on two clients; job bytes at s+0x08/0x0A must
 match pb jobs as a staleness check). v8 instead read FFXiMain+0x3FB000, which the

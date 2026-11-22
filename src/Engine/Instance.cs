@@ -145,12 +145,13 @@ namespace FFXI.Memory.Engine
             get { return Mem.Read32(Mem.FxBase + PARTY_BLOCK + 0x1C); }
         }
 
-        public bool ValidPlayerStruct(byte[] b, uint ownIdx)
+        public bool ValidPlayerStruct(byte[] b, uint ownIdx, byte expectedMain, byte expectedSub)
         {
             if (b == null || b.Length < 0xA4) return false;
             if (BitConverter.ToUInt32(b, 4) != ownIdx) return false;
             byte mjob = b[0x94], mlvl = b[0x98], sjob = b[0x9C], slvl = b[0xA0];
             if (mjob < 1 || mjob > 22 || mlvl < 1 || mlvl > 99 || sjob > 22 || slvl > 99) return false;
+            if (expectedMain != 0 && (mjob != expectedMain || sjob != expectedSub)) return false;
             uint hp = BitConverter.ToUInt32(b, 0x5C), mhp = BitConverter.ToUInt32(b, 0x60);
             uint mp = BitConverter.ToUInt32(b, 0x68), mmp = BitConverter.ToUInt32(b, 0x6C);
             if (hp == 0 || hp > mhp || mhp > 100000 || mp > mmp || mmp > 100000) return false;
@@ -162,6 +163,22 @@ namespace FFXI.Memory.Engine
         {
             uint ownIdx = OwnIndex;
             if (ownIdx == 0 || ownIdx > 0x800) return null;
+
+            // Party slot 0 is the authoritative local main/sub combo. Reject stale
+            // lookalike records whose valid index/vitals would otherwise pass the scan.
+            byte expectedMain = 0, expectedSub = 0;
+            byte[] party = DataSources.ReadPartyBlock(this);
+            if (party != null && party.Length >= 0x70)
+            {
+                expectedMain = party[0x6D];
+                expectedSub = party[0x6F];
+                if (expectedMain < 1 || expectedMain > 22 || expectedSub > 22)
+                {
+                    expectedMain = 0;
+                    expectedSub = 0;
+                }
+            }
+
             uint ctx = Ctx;
             if (ctx != 0)
             {
@@ -171,13 +188,13 @@ namespace FFXI.Memory.Engine
                 {
                     uint cand = Mem.Read32(ctx + 0x3C);
                     byte[] cb = cand != 0 ? Mem.Read(cand, 0xB0) : null;
-                    if (ValidPlayerStruct(cb, ownIdx)) { _playerStruct = cand; return cb; }
+                    if (ValidPlayerStruct(cb, ownIdx, expectedMain, expectedSub)) { _playerStruct = cand; return cb; }
                 }
             }
             if (_playerStruct != 0)
             {
                 byte[] cb = Mem.Read(_playerStruct, 0xB0);
-                if (ValidPlayerStruct(cb, ownIdx)) return cb;
+                if (ValidPlayerStruct(cb, ownIdx, expectedMain, expectedSub)) return cb;
             }
             if (_scanCooldown <= 0)
             {
@@ -186,8 +203,10 @@ namespace FFXI.Memory.Engine
                     // player struct: id at +0, index at +4 (we scan for index, so back up 4)
                     if (p < 4) return false;
                     byte mjob = buf[p + 0x94 - 4], mlvl = buf[p + 0x98 - 4];
+                    byte sjob = buf[p + 0x9C - 4];
                     uint mhp = BitConverter.ToUInt32(buf, p + 0x60 - 4);
-                    return mjob >= 1 && mjob <= 22 && mlvl >= 1 && mlvl <= 99 && mhp > 0 && mhp < 100000;
+                    return mjob >= 1 && mjob <= 22 && mlvl >= 1 && mlvl <= 99 && mhp > 0 && mhp < 100000
+                        && (expectedMain == 0 || (mjob == expectedMain && sjob == expectedSub));
                 });
                 if (found != 0) _playerStruct = found - 4;
                 _scanCooldown = 10;
@@ -195,7 +214,7 @@ namespace FFXI.Memory.Engine
             if (_playerStruct != 0)
             {
                 byte[] cb = Mem.Read(_playerStruct, 0xB0);
-                if (ValidPlayerStruct(cb, ownIdx)) return cb;
+                if (ValidPlayerStruct(cb, ownIdx, expectedMain, expectedSub)) return cb;
             }
             _scanCooldown--;
             return null;
