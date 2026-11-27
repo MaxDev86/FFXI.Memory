@@ -41,8 +41,33 @@ namespace FFXI.Memory.Engine
             return e != 0 ? inst.Mem.Read(e, ENTITY_STRUCT) : null;
         }
 
+        /// <summary>Resolves the local player's pet owner ID using two independently validated entity records.</summary>
+        /// <param name="inst">The attached game instance.</param>
+        /// <param name="index">The entity index being read.</param>
+        /// <param name="ent">The complete live entity struct for <paramref name="index"/>.</param>
+        /// <returns>The owner server ID, or zero when the entity is not the local player's verified pet.</returns>
+        /// <remarks>Other players' pets deliberately return zero; packet capture can provide their owner IDs instead.</remarks>
+        public static uint ResolveLocalPetOwnerId(Instance inst, int index, byte[] ent)
+        {
+            if (inst == null || ent == null || ent.Length < ENTITY_STRUCT || index <= 0 || index >= 0x900) return 0;
+            byte[] pet = inst.Mem.Read(inst.Mem.FxBase + 0x4840D0, 0x20);
+            if (pet == null || pet.Length < 0x20 || U16(pet, 0x10) != index) return 0;
+
+            uint petId = U32(pet, 0x18);
+            uint ownerId = U32(pet, 0x0C);
+            ushort ownerIndex = U16(pet, 0x0A);
+            if (petId == 0 || ownerId == 0 || petId != U32(ent, 0x78)) return 0;
+
+            byte[] owner = ReadEntity(inst, ownerIndex);
+            if (owner == null || owner.Length < ENTITY_STRUCT
+                || U32(owner, 0x78) != ownerId || U16(owner, 0x1FA) != index) return 0;
+            return ownerId;
+        }
+
         /// <summary>Builds the 0xBC-byte EntityEntry image (layout in docs/maps.md).</summary>
-        public static byte[] BuildEntityOut(byte[] ent)
+        /// <param name="ent">The complete 0x238-byte live entity struct.</param>
+        /// <param name="petOwnerId">The resolved local-pet owner server ID, or zero when unavailable.</param>
+        public static byte[] BuildEntityOut(byte[] ent, uint petOwnerId)
         {
             var o = new byte[ENTITY_OUT];
             if (ent == null || ent.Length < ENTITY_STRUCT) return o;
@@ -64,7 +89,7 @@ namespace FFXI.Memory.Engine
             Array.Copy(ent, 0x9C, o, 0x44, 4);   // SpeedAnimation
             Array.Copy(ent, 0x16C, o, 0x48, 4);  // Status
             Array.Copy(ent, 0xA0, o, 0x4C, 4);   // WarpPointer
-            Array.Copy(ent, 0xE8, o, 0x50, 4);   // PetOwnerID
+            Array.Copy(BitConverter.GetBytes(petOwnerId), 0, o, 0x50, 4); // Resolved local PetOwnerID
             Array.Copy(ent, 0x1FA, o, 0x54, 2);  // PetIndex
             o[0x56] = ent[0xEE];                   // Type
             o[0x5C] = ent[0xEF];                   // Race

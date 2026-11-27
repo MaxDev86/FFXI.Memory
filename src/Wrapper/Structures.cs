@@ -97,7 +97,7 @@ namespace FFXI.Memory
             public uint WarpPointer;
 
             /// <summary>
-            /// Server id of this entity's owner, if it is a pet.
+            /// Server id of the owner when this entity is the local player's verified pet; otherwise zero.
             /// </summary>
             public uint PetOwnerID;
 

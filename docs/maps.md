@@ -64,7 +64,7 @@ Source: entity pointer array inline at gb+0x481CA0; E = element[index];
 | 0x44    | SpeedAnimation f32| E+0x9C   |
 | 0x48    | Status u32        | E+0x16C  |
 | 0x4C    | WarpPointer u32   | E+0xA0   |
-| 0x50    | PetOwnerID u32    | E+0xE8   |
+| 0x50    | PetOwnerID u32    | resolved local-pet owner; zero when unavailable |
 | 0x54    | PetIndex u16      | E+0x1FA  |
 | 0x56    | Type u8           | E+0xEE   |
 | 0x58    | SpawnFlags i32    | E+0x1D0  |
@@ -89,6 +89,10 @@ Source: entity pointer array inline at gb+0x481CA0; E = element[index];
 | 0x8E    | ActionTimer2 u16  | E+0x11E  |
 | 0x90    | FishingTimer u16  | E+0x1DC  |
 | 0x92    | Animations[40]    | E+0x190  |
+
+`PetOwnerID` is resolved read-only from the local-pet struct at Fx+0x4840D0, not copied from E+0xE8. Live inspection disproved the earlier owner-pointer assumption: Player 1's E+0xE8 pointed to a record named Home Point #1, while Carbuncle's was zero. Resolution requires the pet struct's pet index (+0x10) and pet server ID (+0x18) to match the requested entity, then validates the owner entity index (+0x0A), owner server ID (+0x0C), and owner's reverse PetIndex at E+0x1FA. Other players' pets and failed/stale reads return zero; packet capture remains the authoritative cross-client ownership source.
+
+LIVE-VERIFIED 2026-11-26: Carbuncle at entity index 2246/server ID 16914886 returned PetOwnerID 65507 (Player 1), matching incoming 0x068. Player 1 returned zero, and a full 2,303-slot scan found only Carbuncle with an owner ID. No memory writes were performed.
 
 Setters (from getter_semantics.md): SetSpeed -> WPM float E+0x15C;
 SetXPosition -> Q=*(E+0xA0), WPM float Q+0x48 (Y/Z/H presumably +0x4C/+0x50/+0x54).

@@ -219,8 +219,10 @@ namespace FFXI.Memory
             }
 
             /// <summary>
-            /// Gets the server id of this entity's owner, if it is a pet or summon.
+            /// Gets the server id of this entity's owner when it is the local player's verified pet or summon.
+            /// Returns zero when no owner is available or the entity belongs to another player.
             /// </summary>
+            /// <remarks>Pet index, pet id, owner index, owner id, and the owner's reverse pet index must all agree.</remarks>
             public uint PetOwnerID
             {
                 get

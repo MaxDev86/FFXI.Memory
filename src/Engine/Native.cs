@@ -221,7 +221,8 @@ namespace FFXI.Memory.Engine
             if (inst == null || lpBuffer == null) return false;
             byte[] ent = DataSources.ReadEntity(inst, index);
             if (ent == null) return false;
-            byte[] o = DataSources.BuildEntityOut(ent);
+            uint ownerId = DataSources.ResolveLocalPetOwnerId(inst, index, ent);
+            byte[] o = DataSources.BuildEntityOut(ent, ownerId);
             Array.Copy(o, lpBuffer, Math.Min(o.Length, lpBuffer.Length));
             return true;
         }
