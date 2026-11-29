@@ -512,7 +512,7 @@ namespace FFXI.Memory
             {
                 get
                 {
-                    return GetPlayerInfo().HPMax;
+                    return RequirePlayerInfo().HPMax;
                 }
             }
 
@@ -523,7 +523,7 @@ namespace FFXI.Memory
             {
                 get
                 {
-                    return GetPlayerInfo().MPMax;
+                    return RequirePlayerInfo().MPMax;
                 }
             }
 
@@ -534,7 +534,7 @@ namespace FFXI.Memory
             {
                 get
                 {
-                    return GetPlayerInfo().MainJob;
+                    return RequirePlayerInfo().MainJob;
                 }
             }
 
@@ -545,7 +545,7 @@ namespace FFXI.Memory
             {
                 get
                 {
-                    return GetPlayerInfo().MainJobLevel;
+                    return RequirePlayerInfo().MainJobLevel;
                 }
             }
 
@@ -556,7 +556,7 @@ namespace FFXI.Memory
             {
                 get
                 {
-                    return GetPlayerInfo().SubJob;
+                    return RequirePlayerInfo().SubJob;
                 }
             }
 
@@ -567,7 +567,7 @@ namespace FFXI.Memory
             {
                 get
                 {
-                    return GetPlayerInfo().SubJobLevel;
+                    return RequirePlayerInfo().SubJobLevel;
                 }
             }
 
@@ -578,7 +578,7 @@ namespace FFXI.Memory
             {
                 get
                 {
-                    return GetPlayerInfo().ExpCurrent;
+                    return RequirePlayerInfo().ExpCurrent;
                 }
             }
 
@@ -589,7 +589,7 @@ namespace FFXI.Memory
             {
                 get
                 {
-                    return GetPlayerInfo().ExpNeeded;
+                    return RequirePlayerInfo().ExpNeeded;
                 }
             }
 
@@ -600,7 +600,7 @@ namespace FFXI.Memory
             {
                 get
                 {
-                    return GetPlayerInfo().Stats;
+                    return RequirePlayerInfo().Stats;
                 }
             }
 
@@ -611,7 +611,7 @@ namespace FFXI.Memory
             {
                 get
                 {
-                    return GetPlayerInfo().StatsModifiers;
+                    return RequirePlayerInfo().StatsModifiers;
                 }
             }
 
@@ -622,7 +622,7 @@ namespace FFXI.Memory
             {
                 get
                 {
-                    return GetPlayerInfo().Attack;
+                    return RequirePlayerInfo().Attack;
                 }
             }
 
@@ -633,7 +633,7 @@ namespace FFXI.Memory
             {
                 get
                 {
-                    return GetPlayerInfo().Defense;
+                    return RequirePlayerInfo().Defense;
                 }
             }
 
@@ -644,7 +644,7 @@ namespace FFXI.Memory
             {
                 get
                 {
-                    return GetPlayerInfo().Elements;
+                    return RequirePlayerInfo().Elements;
                 }
             }
 
@@ -655,7 +655,7 @@ namespace FFXI.Memory
             {
                 get
                 {
-                    return GetPlayerInfo().Title;
+                    return RequirePlayerInfo().Title;
                 }
             }
 
@@ -666,7 +666,7 @@ namespace FFXI.Memory
             {
                 get
                 {
-                    return GetPlayerInfo().Rank;
+                    return RequirePlayerInfo().Rank;
                 }
             }
 
@@ -677,7 +677,7 @@ namespace FFXI.Memory
             {
                 get
                 {
-                    return GetPlayerInfo().RankPoints;
+                    return RequirePlayerInfo().RankPoints;
                 }
             }
 
@@ -688,7 +688,7 @@ namespace FFXI.Memory
             {
                 get
                 {
-                    return GetPlayerInfo().Nation;
+                    return RequirePlayerInfo().Nation;
                 }
             }
 
@@ -699,7 +699,7 @@ namespace FFXI.Memory
             {
                 get
                 {
-                    return GetPlayerInfo().Residence;
+                    return RequirePlayerInfo().Residence;
                 }
             }
 
@@ -710,7 +710,7 @@ namespace FFXI.Memory
             {
                 get
                 {
-                    return GetPlayerInfo().Homepoint;
+                    return RequirePlayerInfo().Homepoint;
                 }
             }
 
@@ -721,7 +721,7 @@ namespace FFXI.Memory
             {
                 get
                 {
-                    return GetPlayerInfo().CombatSkills;
+                    return RequirePlayerInfo().CombatSkills;
                 }
             }
 
@@ -732,7 +732,7 @@ namespace FFXI.Memory
             {
                 get
                 {
-                    return GetPlayerInfo().CraftSkills;
+                    return RequirePlayerInfo().CraftSkills;
                 }
             }
 
@@ -743,7 +743,7 @@ namespace FFXI.Memory
             {
                 get
                 {
-                    return GetPlayerInfo().LimitPoints;
+                    return RequirePlayerInfo().LimitPoints;
                 }
             }
 
@@ -754,7 +754,7 @@ namespace FFXI.Memory
             {
                 get
                 {
-                    return GetPlayerInfo().MeritPoints;
+                    return RequirePlayerInfo().MeritPoints;
                 }
             }
 
@@ -765,7 +765,7 @@ namespace FFXI.Memory
             {
                 get
                 {
-                    return GetPlayerInfo().LimitMode;
+                    return RequirePlayerInfo().LimitMode;
                 }
             }
 
@@ -776,7 +776,7 @@ namespace FFXI.Memory
             {
                 get
                 {
-                    return GetPlayerInfo().Buffs;
+                    return RequirePlayerInfo().Buffs;
                 }
             }
 
@@ -931,19 +931,39 @@ namespace FFXI.Memory
                 _api = api;
             }
 
+            private PlayerInfo RequirePlayerInfo()
+            {
+                PlayerInfo info = GetPlayerInfo();
+                if (info == null)
+                {
+                    throw new InvalidOperationException("The local player record is temporarily unreadable.");
+                }
+
+                return info;
+            }
+
             /// <summary>
             /// Reads the full <see cref="PlayerInfo"/> struct from game memory.
             /// </summary>
-            /// <returns>A <see cref="PlayerInfo"/> instance populated from the player block and stats block.</returns>
+            /// <returns>A populated <see cref="PlayerInfo"/>, or null when the player record is unreadable.</returns>
             public PlayerInfo GetPlayerInfo()
             {
                 byte[] array = new byte[Marshal.SizeOf(typeof(PlayerInfo))];
-                EliteAPI.GetPlayerInfo(_instance, array);
+                if (!EliteAPI.GetPlayerInfo(_instance, array))
+                {
+                    return null;
+                }
+
                 IntPtr intPtr = Marshal.AllocHGlobal(array.Length);
-                Marshal.Copy(array, 0, intPtr, array.Length);
-                PlayerInfo result = (PlayerInfo)Marshal.PtrToStructure(intPtr, typeof(PlayerInfo));
-                Marshal.FreeHGlobal(intPtr);
-                return result;
+                try
+                {
+                    Marshal.Copy(array, 0, intPtr, array.Length);
+                    return (PlayerInfo)Marshal.PtrToStructure(intPtr, typeof(PlayerInfo));
+                }
+                finally
+                {
+                    Marshal.FreeHGlobal(intPtr);
+                }
             }
 
             /// <summary>

@@ -51,6 +51,7 @@ namespace FFXI.Memory.Engine
         // ---- party struct (0x8B8 at *(gb+PARTY_BLOCK)), 18 members x 0x68 ----
         // member i at +0x10 + i*0x68? -- see DataSources.Party for the live-verified layout.
 
+        private readonly object _playerReadGate = new object();
         private uint _playerStruct;
         private int _scanCooldown;
 
@@ -145,39 +146,54 @@ namespace FFXI.Memory.Engine
             get { return Mem.Read32(Mem.FxBase + PARTY_BLOCK + 0x1C); }
         }
 
-        public bool ValidPlayerStruct(byte[] b, uint ownIdx, byte expectedMain, byte expectedSub)
+        public bool ValidPlayerStruct(byte[] b, uint ownIdx, byte expectedMain, byte expectedSub,
+            uint expectedServerId = 0, string expectedName = null)
         {
             if (b == null || b.Length < 0xA4) return false;
             if (BitConverter.ToUInt32(b, 4) != ownIdx) return false;
+            if (expectedServerId != 0 && BitConverter.ToUInt32(b, 0) != expectedServerId) return false;
+            if (!string.IsNullOrEmpty(expectedName))
+            {
+                int nameLength = 0;
+                while (nameLength < 16 && b[8 + nameLength] != 0) nameLength++;
+                string name = System.Text.Encoding.ASCII.GetString(b, 8, nameLength);
+                if (!name.Equals(expectedName, StringComparison.Ordinal)) return false;
+            }
+
             byte mjob = b[0x94], mlvl = b[0x98], sjob = b[0x9C], slvl = b[0xA0];
             if (mjob < 1 || mjob > 22 || mlvl < 1 || mlvl > 99 || sjob > 22 || slvl > 99) return false;
             if (expectedMain != 0 && (mjob != expectedMain || sjob != expectedSub)) return false;
-            uint hp = BitConverter.ToUInt32(b, 0x5C), mhp = BitConverter.ToUInt32(b, 0x60);
-            uint mp = BitConverter.ToUInt32(b, 0x68), mmp = BitConverter.ToUInt32(b, 0x6C);
-            if (hp == 0 || hp > mhp || mhp > 100000 || mp > mmp || mmp > 100000) return false;
+            uint mhp = BitConverter.ToUInt32(b, 0x60);
+            uint mmp = BitConverter.ToUInt32(b, 0x6C);
+            if (mhp == 0 || mhp > 100000 || mmp > 100000) return false;
             return true;
         }
 
         /// <summary>Reads the local player struct (0xB0 bytes) or null when not logged in / not found.</summary>
         public byte[] ReadPlayer()
         {
+            lock (_playerReadGate)
+            {
+                return ReadPlayerCore();
+            }
+        }
+
+        private byte[] ReadPlayerCore()
+        {
             uint ownIdx = OwnIndex;
             if (ownIdx == 0 || ownIdx > 0x800) return null;
 
-            // Party slot 0 is the authoritative local main/sub combo. Reject stale
-            // lookalike records whose valid index/vitals would otherwise pass the scan.
-            byte expectedMain = 0, expectedSub = 0;
+            // Party slot 0 is the authoritative local identity and job combination.
             byte[] party = DataSources.ReadPartyBlock(this);
-            if (party != null && party.Length >= 0x70)
-            {
-                expectedMain = party[0x6D];
-                expectedSub = party[0x6F];
-                if (expectedMain < 1 || expectedMain > 22 || expectedSub > 22)
-                {
-                    expectedMain = 0;
-                    expectedSub = 0;
-                }
-            }
+            if (party == null || party.Length < 0x70) return null;
+            byte expectedMain = party[0x6D];
+            byte expectedSub = party[0x6F];
+            if (expectedMain < 1 || expectedMain > 22 || expectedSub > 22) return null;
+            uint expectedServerId = BitConverter.ToUInt32(party, 0x18);
+            int nameLength = 0;
+            while (nameLength < 18 && party[0x06 + nameLength] != 0) nameLength++;
+            if (expectedServerId == 0 || nameLength == 0) return null;
+            string expectedName = System.Text.Encoding.ASCII.GetString(party, 0x06, nameLength);
 
             uint ctx = Ctx;
             if (ctx != 0)
@@ -188,33 +204,41 @@ namespace FFXI.Memory.Engine
                 {
                     uint cand = Mem.Read32(ctx + 0x3C);
                     byte[] cb = cand != 0 ? Mem.Read(cand, 0xB0) : null;
-                    if (ValidPlayerStruct(cb, ownIdx, expectedMain, expectedSub)) { _playerStruct = cand; return cb; }
+                    if (ValidPlayerStruct(cb, ownIdx, expectedMain, expectedSub, expectedServerId, expectedName))
+                    {
+                        _playerStruct = cand;
+                        return cb;
+                    }
                 }
             }
             if (_playerStruct != 0)
             {
                 byte[] cb = Mem.Read(_playerStruct, 0xB0);
-                if (ValidPlayerStruct(cb, ownIdx, expectedMain, expectedSub)) return cb;
+                if (ValidPlayerStruct(cb, ownIdx, expectedMain, expectedSub, expectedServerId, expectedName)) return cb;
             }
+
+            uint candidateAddress = _playerStruct;
             if (_scanCooldown <= 0)
             {
                 uint found = Mem.ScanForU32(ownIdx, 4, (buf, p) =>
                 {
-                    // player struct: id at +0, index at +4 (we scan for index, so back up 4)
+                    // Scan for entity index at player+4, then validate the complete candidate.
                     if (p < 4) return false;
-                    byte mjob = buf[p + 0x94 - 4], mlvl = buf[p + 0x98 - 4];
-                    byte sjob = buf[p + 0x9C - 4];
-                    uint mhp = BitConverter.ToUInt32(buf, p + 0x60 - 4);
-                    return mjob >= 1 && mjob <= 22 && mlvl >= 1 && mlvl <= 99 && mhp > 0 && mhp < 100000
-                        && (expectedMain == 0 || (mjob == expectedMain && sjob == expectedSub));
+                    byte[] candidate = new byte[0xB0];
+                    Array.Copy(buf, p - 4, candidate, 0, candidate.Length);
+                    return ValidPlayerStruct(candidate, ownIdx, expectedMain, expectedSub, expectedServerId, expectedName);
                 });
-                if (found != 0) _playerStruct = found - 4;
+                if (found != 0) candidateAddress = found - 4;
                 _scanCooldown = 10;
             }
-            if (_playerStruct != 0)
+            if (candidateAddress != 0)
             {
-                byte[] cb = Mem.Read(_playerStruct, 0xB0);
-                if (ValidPlayerStruct(cb, ownIdx, expectedMain, expectedSub)) return cb;
+                byte[] cb = Mem.Read(candidateAddress, 0xB0);
+                if (ValidPlayerStruct(cb, ownIdx, expectedMain, expectedSub, expectedServerId, expectedName))
+                {
+                    _playerStruct = candidateAddress;
+                    return cb;
+                }
             }
             _scanCooldown--;
             return null;

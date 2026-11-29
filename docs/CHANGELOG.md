@@ -7,6 +7,10 @@ Repo scope (user-set): read/write memory and CALL game functions only — never
 patches. All detour/patching code lives in FFXI.Hooks.
 
 ## Unreleased
+- Player reads fail explicitly instead of returning zero-filled job data. Resolution
+  verifies party identity as well as jobs, fully validates scan candidates before caching,
+  serializes resolver access, and preserves valid job data through death and transient
+  gear-driven HP/MP inconsistencies.
 - Player-record resolution validates main/sub job against party slot 0, rejecting stale
   LuaCore lookalike records that previously produced incorrect jobs, HP/MP maxima, buffs,
   and stats; live-verified recovery from SAM10/SAM13 to WHM99/SCH59.

@@ -404,6 +404,12 @@ class SmokeTest
         try
         {
             pi = api.Player.GetPlayerInfo();
+            if (pi == null)
+            {
+                L("Player info is temporarily unreadable.");
+                api.Dispose();
+                return 2;
+            }
             L(string.Format("Player: HPMax={0} MPMax={1} Job={2}/{3} Sub={4}/{5}",
                 pi.HPMax, pi.MPMax, pi.MainJob, pi.MainJobLevel, pi.SubJob, pi.SubJobLevel));
             var sb = new StringBuilder();
