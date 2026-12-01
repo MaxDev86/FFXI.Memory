@@ -1165,8 +1165,19 @@ namespace FFXI.Memory.Engine
 
         public static void SendString(IntPtr apiObject, string str)
         {
+            TrySendString(apiObject, str, out _);
+        }
+
+        public static bool TrySendString(IntPtr apiObject, string str, out string error)
+        {
             var inst = Get(apiObject);
-            if (inst != null) Mmf.SendString(inst.KbView, str);
+            if (inst == null)
+            {
+                error = "Game instance is unavailable";
+                return false;
+            }
+
+            return Mmf.TrySendString(inst.KbView, str, out error);
         }
 
         public static int ConsoleIsNewCommand(IntPtr apiObject)

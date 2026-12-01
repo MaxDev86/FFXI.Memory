@@ -75,7 +75,24 @@ namespace FFXI.Memory.Engine
 
         public static void SendString(IntPtr kb, string str)
         {
-            if (kb == IntPtr.Zero || string.IsNullOrEmpty(str)) return;
+            TrySendString(kb, str, out _);
+        }
+
+        public static bool TrySendString(IntPtr kb, string str, out string error)
+        {
+            error = null;
+            if (kb == IntPtr.Zero)
+            {
+                error = "Windower keyboard channel is unavailable";
+                return false;
+            }
+
+            if (string.IsNullOrEmpty(str))
+            {
+                error = "Command is empty";
+                return false;
+            }
+
             byte[] bytes = Encoding.Default.GetBytes(str);
             if (bytes.Length > STR_SLOT - 1)
             {
@@ -83,12 +100,19 @@ namespace FFXI.Memory.Engine
                 Array.Copy(bytes, truncated, STR_SLOT - 1);
                 bytes = truncated;
             }
-            if (!WaitReady(kb)) return;
+
+            if (!WaitReady(kb))
+            {
+                error = "Windower keyboard channel remained busy for 100 ms; command was not queued";
+                return false;
+            }
+
             Marshal.WriteInt32(kb, 8, 3);                       // type = string
             Marshal.Copy(bytes, 0, IntPtr.Add(kb, STR_OFF), bytes.Length);
             Marshal.WriteByte(kb, STR_OFF + bytes.Length, 0);   // NUL terminate
             Marshal.WriteInt32(kb, 0, 1);                       // pending
             Marshal.WriteByte(kb, 4, 0);                        // busy
+            return true;
         }
 
         public static void SetKey(IntPtr kb, byte key, bool down)

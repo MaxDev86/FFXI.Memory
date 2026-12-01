@@ -1736,6 +1736,19 @@ namespace FFXI.Memory
         }
 
         /// <summary>
+        /// Attempts to queue a string in the Windower shared-memory keyboard section.
+        /// Unlike <see cref="SendString"/>, reports when the channel is unavailable or busy.
+        /// </summary>
+        /// <param name="apiObject">The opaque instance handle.</param>
+        /// <param name="str">String to send.</param>
+        /// <param name="error">Reason the command was not queued; null on success.</param>
+        /// <returns>True only after the command has been written to the shared-memory channel.</returns>
+        public static bool TrySendString(IntPtr apiObject, string str, out string error)
+        {
+            return FFXI.Memory.Engine.Native.TrySendString(apiObject, str, out error);
+        }
+
+        /// <summary>
         /// Reads whether a new console command is available from the Windower shared-memory console section.
         /// Live-verified on the current client.
         /// </summary>

@@ -36,7 +36,9 @@ LuaCore-anchored (dead without Windower):
 
 Windower shared memory (dead without Windower):
 
-- `SendString` (all `/ma` `/ja` commands) — `WindowerMMFKeyboardHandler_<pid>`
+- `SendString` / `TrySendString` (all `/ma` `/ja` commands) — `WindowerMMFKeyboardHandler_<pid>`.
+  The latter reports unavailable channels and the 100 ms busy timeout instead of silently
+  dropping the command; the original void API remains for compatibility.
 - Chat feed and console capture — `WindowerMMFTextHandler` / `WindowerMMFConsoleHandler_<pid>`
 
 Loader-independent (work on any client, incl. bare/Ashita):

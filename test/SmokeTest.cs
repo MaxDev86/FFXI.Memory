@@ -602,8 +602,8 @@ class SmokeTest
             L("MMF views: kb=" + kb.ToString("X8") + " console=" + con.ToString("X8") + " text=" + txt.ToString("X8"));
 
             int before = api.Chat.LineCount;
-            api.ThirdParty.SendString("/echo MANAGEDKBTEST");
-            L("SendString queued; waiting 3s for chat feed...");
+            bool queued = api.ThirdParty.TrySendString("/echo MANAGEDKBTEST", out string sendError);
+            L("TrySendString queued=" + queued + (queued ? "" : "; error=" + sendError) + "; waiting 3s for chat feed...");
             System.Threading.Thread.Sleep(3000);
             int after = api.Chat.LineCount;
             L("ChatLineCount before=" + before + " after=" + after + (after > before ? " ECHO SEEN (keyboard works)" : " (no new lines - check in-game echo)"));

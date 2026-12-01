@@ -195,6 +195,18 @@ namespace FFXI.Memory
         }
 
         /// <summary>
+        /// Attempts to queue a string in the Windower shared-memory keyboard section.
+        /// Unlike <see cref="SendString"/>, reports when the channel is unavailable or busy.
+        /// </summary>
+        /// <param name="str">String to send.</param>
+        /// <param name="error">Reason the command was not queued; null on success.</param>
+        /// <returns>True only after the command has been written to the shared-memory channel.</returns>
+        public bool TrySendString(string str, out string error)
+        {
+            return EliteAPI.TrySendString(_instance, str, out error);
+        }
+
+        /// <summary>
         /// Sends a key-down followed immediately by a key-up event.
         /// Live-verified on the current client.
         /// </summary>
