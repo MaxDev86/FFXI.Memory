@@ -1249,11 +1249,12 @@ namespace FFXI.Memory
         }
 
         /// <summary>
-        /// Tests whether the specified pet command is available now. Not yet live-verified.
+        /// Tests whether the specified blood pact or Ready move is available now. Other pet commands, such as Deploy or
+        /// Fight, are job abilities.
         /// </summary>
         /// <param name="apiObject">The opaque instance handle.</param>
-        /// <param name="id">Pet command number (0..511), or the native id (number + 1024).</param>
-        /// <returns>true if the pet command is learned; otherwise false.</returns>
+        /// <param name="id">Number (0..511), which is the Windower id minus 512, or the native id (number + 1024).</param>
+        /// <returns>true if the command is available; otherwise false.</returns>
         public static bool HasPetCommand(IntPtr apiObject, uint id)
         {
             return FFXI.Memory.Engine.Native.HasPetCommand(apiObject, id);

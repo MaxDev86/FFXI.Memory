@@ -1054,9 +1054,10 @@ namespace FFXI.Memory
             }
 
             /// <summary>
-            /// Determines whether the specified pet command is available now. Not yet live-verified.
+            /// Determines whether the specified blood pact or Ready move is available now. Other pet commands, such as Deploy
+            /// or Fight, are job abilities: use <see cref="HasAbility"/>.
             /// </summary>
-            /// <param name="id">Pet command number (0..511), or the native id (number + 1024).</param>
+            /// <param name="id">Number (0..511), which is the Windower id minus 512, or the native id (number + 1024).</param>
             /// <returns><c>true</c> if the command is available; otherwise, <c>false</c>.</returns>
             public bool HasPetCommand(uint id)
             {

@@ -507,7 +507,7 @@ start at **obj+0x3377C** (0x100 bytes). Bit numbers are the client's native comm
 |---|---|
 | 0..511 | weapon skills usable now |
 | 512..1023 | job abilities (Windower id + 512) |
-| 1024..1535 | pet commands |
+| 1024..1535 | blood pacts and Ready moves ("pet commands") |
 | 1536..2047 | traits |
 
 - Proof: on a WHM99/SCH59 with a club, the four ranges decode to exactly the club weapon skills, the WHM/SCH
@@ -518,6 +518,12 @@ start at **obj+0x3377C** (0x100 bytes). Bit numbers are the client's native comm
 - `HasAbility` takes the Windower id or the native id. The original library treated ids below 512 as weapon
   skills; that differs on purpose because Cure Please passes Windower ids. The other three take the
   native id or the number within their kind.
+- Commands such as Deploy, Retrieve, Fight or Assault are **job abilities** (Windower ids below 512), so they
+  belong to `HasAbility`, not `HasPetCommand`. LIVE 2026-12-24 on PUP: Deploy, Deactivate, Retrieve and the
+  eight maneuvers appeared there with the automaton out and were gone again without it.
+- `HasPetCommand` LIVE-VERIFIED 2026-12-24: on SMN it listed the ten blood pacts of Ifrit, then the ten of Garuda,
+  and none without an avatar; on BST the two Ready moves of a jug pet. The number is the Windower id minus 512.
+  The Astral Flow pacts (Inferno, Aerial Blast) were not listed; Astral Flow was not active.
 - The mask covers what is available now (current jobs, weapon, active Arts), not everything ever learned.
 - The module holds another copy without the header at Fx+0x9E0A2C. Not used; a possible Windower-free source.
 

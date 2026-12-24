@@ -21,9 +21,8 @@ Each run overwrites `SmokeTest.log` next to the executable. Copy it if a check f
 
 Passed on 2026-12-24 (BRD with NIN sub): weapon skills, abilities and traits including a weapon swap, bag
 sizes and item counts, dialogs including a hidden option, NPC trade (one slot), synthesis, item description,
-quantity and fishing (eleven fights). Still open:
+quantity, fishing (eleven fights), and pet commands on PUP, SMN and BST. Nothing is open here.
 
-- [ ] With a pet out (BST, SMN, DRG or PUP), `known` lists the pet commands.
 
 ## 2. Writing
 

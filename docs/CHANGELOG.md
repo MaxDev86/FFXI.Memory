@@ -10,7 +10,7 @@ patches. All detour/patching code lives in FFXI.Hooks.
 - 30 functions that did nothing now work, using addresses resolved at attach (docs/maps.md):
   event dialog, NPC trade, synthesis, selected item, quantity window, bazaar price, and fish
   stamina, parameters and time. Checked against the client's code and saved memory snapshots;
-  live-verified except for writing fish values (docs/live-checks.md). `FightFish` remains a stub.
+  live-verified except for writing fish values and confirming a filled trade or synthesis (docs/live-checks.md). `FightFish` remains a stub.
 - Fixed `HasWeaponSkill`, `HasTrait` and `HasPetCommand`, which tested the wrong part of the
   ability mask. `HasWeaponSkill` in fact reported traits. `HasAbility` is unchanged.
 - Behaviour change: `Fish.FightTime` is the time left in 1/60 s, as in EliteMMO.API, instead of
