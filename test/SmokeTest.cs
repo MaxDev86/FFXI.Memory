@@ -87,9 +87,9 @@ class SmokeTest
         }
         else if (kind == "write-price" && v.Length == 1) ok = a.Inventory.SetBazaarPrice(v[0]);
         else if (kind == "write-trade" && v.Length == 4)
-            ok = a.TradeMenu.SetTradeItem(v[0], new EliteAPI.TradeItem { ItemId = (ushort)v[1], ItemIndex = (byte)v[2], ItemCount = (byte)v[3] });
+            ok = a.TradeMenu.SetTradeItem(v[0], new EliteAPI.TradeItem { ItemId = checked((ushort)v[1]), ItemIndex = checked((byte)v[2]), ItemCount = checked((byte)v[3]) });
         else if (kind == "write-craft" && v.Length == 4)
-            ok = a.CraftMenu.SetCraftItem(v[0], (ushort)v[1], (byte)v[2], (byte)v[3]);
+            ok = a.CraftMenu.SetCraftItem(v[0], checked((ushort)v[1]), checked((byte)v[2]), checked((byte)v[3]));
         else { L("write: unknown value '" + arg + "'"); return 1; }
         L(arg + " -> " + (ok ? "written" : "refused (window closed or value out of range)"));
         return ok ? 0 : 2;
