@@ -1,6 +1,7 @@
 // Chat: in-process chat feed. Replaces the EliteFeed.exe UDP listener.
 // The CurePlease Windower addon forwards 'incoming text' events to UDP 127.0.0.1:19770
-// as "CUREPLEASE_chat_<name>_<mode>_<color>_<text>"; we turn those into the
+// as "CUREPLEASE_<token>_chat_<name>_<mode>_<color>_<text>" (CurePlease3 addon) or without
+// the token (older addons); we turn those into the
 // 22-field CSV lines the managed ChatTools parser expects (same format EliteFeed used,
 // which matches the native GetChatLineRaw output).
 using System;
@@ -25,6 +26,9 @@ namespace FFXI.Memory.Engine
         private static readonly object Sync = new object();
         private static int _started;
 
+        private const string Prefix = "CUREPLEASE_";
+        private const int TokenLength = 64;
+
         public static void EnsureStarted()
         {
             if (Interlocked.Exchange(ref _started, 1) != 0) return;
@@ -40,40 +44,59 @@ namespace FFXI.Memory.Engine
         private static void UdpLoop()
         {
             UdpClient udp;
-            try { udp = new UdpClient(new IPEndPoint(IPAddress.Any, 19770)); }
+            try { udp = new UdpClient(new IPEndPoint(IPAddress.Loopback, 19770)); }
             catch { return; }
             while (true)
             {
                 try
                 {
                     IPEndPoint ep = new IPEndPoint(IPAddress.Any, 0);
-                    string msg = Encoding.GetEncoding(1252).GetString(udp.Receive(ref ep));
-                    if (!msg.StartsWith("CUREPLEASE_chat_")) continue;
-                    string rest = msg.Substring(16);
-                    int u1 = rest.IndexOf('_'); if (u1 <= 0) continue;
-                    string name = rest.Substring(0, u1);
-                    string r2 = rest.Substring(u1 + 1);
-                    int u2 = r2.IndexOf('_'); if (u2 <= 0) continue;
-                    int mode; int.TryParse(r2.Substring(0, u2), out mode);
-                    string r3 = r2.Substring(u2 + 1);
-                    int u3 = r3.IndexOf('_'); if (u3 <= 0) continue;
-                    int color; int.TryParse(r3.Substring(0, u3), out color);
-                    string text = r3.Substring(u3 + 1).Replace("\r", " ").Replace("\n", " ");
-                    if (text.Length == 0 || text.Length > 500) continue;
-                    lock (Sync)
-                    {
-                        Ring ring;
-                        if (!Rings.TryGetValue(name, out ring)) { ring = new Ring(); Rings[name] = ring; }
-                        ring.Counter++;
-                        string csv = string.Format(
-                            "{0:x2},00,00,ff{1:x6},{2:x8},{3:x8},00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,{4}",
-                            mode & 0xFF, color & 0xFFFFFF, ring.Counter, ring.Counter, text);
-                        ring.Lines.AddLast(csv);
-                        while (ring.Lines.Count > 50) ring.Lines.RemoveFirst();
-                    }
+                    Handle(udp.Receive(ref ep));
                 }
                 catch { }
             }
+        }
+
+        /// <summary>Stores one addon datagram; anything that is not a chat message is ignored.</summary>
+        internal static void Handle(byte[] datagram)
+        {
+            string msg = GameText.Raw.GetString(datagram);
+            if (!msg.StartsWith(Prefix, StringComparison.Ordinal)) return;
+            string payload = WithoutToken(msg.Substring(Prefix.Length));
+
+            // chat_<name>_<mode>_<color>_<text>; the text may itself contain underscores.
+            string[] fields = payload.Split(new[] { '_' }, 5);
+            if (fields.Length != 5 || fields[0] != "chat" || fields[1].Length == 0) return;
+            int mode; int.TryParse(fields[2], out mode);
+            int color; int.TryParse(fields[3], out color);
+            string text = fields[4].Replace("\r", " ").Replace("\n", " ");
+            if (text.Length == 0 || text.Length > 500) return;
+
+            lock (Sync)
+            {
+                Ring ring;
+                if (!Rings.TryGetValue(fields[1], out ring)) { ring = new Ring(); Rings[fields[1]] = ring; }
+                ring.Counter++;
+                string csv = string.Format(
+                    "{0:x2},00,00,ff{1:x6},{2:x8},{3:x8},00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,{4}",
+                    mode & 0xFF, color & 0xFFFFFF, ring.Counter, ring.Counter, text);
+                ring.Lines.AddLast(csv);
+                while (ring.Lines.Count > 50) ring.Lines.RemoveFirst();
+            }
+        }
+
+        /// <summary>
+        /// Drops the CurePlease3 session token. The token is a secret between that addon and its
+        /// application, so it is only recognized here, not verified.
+        /// </summary>
+        private static string WithoutToken(string payload)
+        {
+            if (payload.Length <= TokenLength || payload[TokenLength] != '_') return payload;
+            for (int i = 0; i < TokenLength; i++)
+            {
+                if (!Uri.IsHexDigit(payload[i])) return payload;
+            }
+            return payload.Substring(TokenLength + 1);
         }
 
         private static string PlayerName(Instance inst)
@@ -120,7 +143,7 @@ namespace FFXI.Memory.Engine
                 if (node != null) line = node.Value;
             }
             if (line == null) return false;
-            byte[] bytes = Encoding.GetEncoding(1252).GetBytes(line);
+            byte[] bytes = GameText.Raw.GetBytes(line);
             int n = Math.Min(bytes.Length, size - 1);
             Array.Clear(buffer, 0, Math.Min(size, buffer.Length));
             Array.Copy(bytes, buffer, n);

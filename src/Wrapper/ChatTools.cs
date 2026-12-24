@@ -89,7 +89,7 @@ namespace FFXI.Memory
             {
                 byte[] array = new byte[2048];
                 EliteAPI.GetChatLineRaw(_instance, index, array, 2048);
-                return Encoding.GetEncoding(1252).GetString(array).Trim(default(char));
+                return Engine.GameText.Raw.GetString(array).Trim(default(char));
             }
 
             /// <summary>
@@ -222,6 +222,13 @@ namespace FFXI.Memory
                         }
                     }
 
+                    // Nothing readable (e.g. the player name is unavailable while zoning): keep the
+                    // position, or every buffered line would be returned again afterwards.
+                    if (num == 0)
+                    {
+                        return;
+                    }
+
                     _lastIndex = num;
                     if (flag)
                     {
@@ -257,7 +264,7 @@ namespace FFXI.Memory
                 try
                 {
                     List<byte> list = new List<byte>();
-                    byte[] bytes = Encoding.GetEncoding(1252).GetBytes(line);
+                    byte[] bytes = Engine.GameText.Raw.GetBytes(line);
                     int num = bytes.Length;
                     for (int num2 = 0; num2 < num; num2++)
                     {
@@ -314,7 +321,7 @@ namespace FFXI.Memory
                     }
 
                     list.Add(0);
-                    string text = Encoding.GetEncoding(932).GetString(list.ToArray(), 0, list.Count);
+                    string text = Engine.GameText.ShiftJis.GetString(list.ToArray(), 0, list.Count);
                     Match match = Regex.Match(text, "^((?:\\[)?([0-9]+):([0-9]+):([0-9]+)(?:\\])?(\\s[aAmMpP][aAmMpP])?(?:\\])?)");
                     if (match.Success)
                     {

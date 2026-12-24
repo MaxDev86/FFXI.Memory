@@ -63,7 +63,7 @@ namespace FFXI.Memory
                     byte[] array = new byte[2048];
                     if (GetMenuName(_instance, array, 2048))
                     {
-                        return Encoding.GetEncoding(1252).GetString(array).Trim(default(char));
+                        return Engine.GameText.Raw.GetString(array).Trim(default(char));
                     }
 
                     return string.Empty;
@@ -81,7 +81,7 @@ namespace FFXI.Memory
                     byte[] array = new byte[2048];
                     if (GetMenuHelpName(_instance, array, 2048))
                     {
-                        return Encoding.GetEncoding(1252).GetString(array).Trim(default(char));
+                        return Engine.GameText.Raw.GetString(array).Trim(default(char));
                     }
 
                     return string.Empty;
@@ -99,7 +99,7 @@ namespace FFXI.Memory
                     byte[] array = new byte[2048];
                     if (GetMenuHelpString(_instance, array, 2048))
                     {
-                        return Encoding.GetEncoding(1252).GetString(array).Trim(default(char));
+                        return Engine.GameText.Raw.GetString(array).Trim(default(char));
                     }
 
                     return string.Empty;

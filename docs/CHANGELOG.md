@@ -7,6 +7,12 @@ Repo scope (user-set): read/write memory and CALL game functions only — never
 patches. All detour/patching code lives in FFXI.Hooks.
 
 ## Unreleased
+- Chat feed works again: accepts the CurePlease3 addon's tokenised messages as well as the
+  older format, and listens on loopback only.
+- Chat, menu-name and dialog text no longer throw on .NET 10; the 1252 and 932 code pages
+  are taken from the code-pages provider without the host having to register it.
+- `Chat.GetNextChatLine()` no longer repeats buffered lines after the player name was
+  briefly unreadable.
 - Player reads fail explicitly instead of returning zero-filled job data. Resolution
   verifies party identity as well as jobs, fully validates scan candidates before caching,
   serializes resolver access, and preserves valid job data through death and transient

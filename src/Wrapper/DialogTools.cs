@@ -112,7 +112,7 @@ namespace FFXI.Memory
                     return string.Empty;
                 }
 
-                return Encoding.GetEncoding(1252).GetString(array).Trim(default(char));
+                return Engine.GameText.Raw.GetString(array).Trim(default(char));
             }
 
             /// <summary>
