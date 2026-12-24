@@ -7,9 +7,28 @@ Repo scope (user-set): read/write memory and CALL game functions only — never
 patches. All detour/patching code lives in FFXI.Hooks.
 
 ## Unreleased
+- 30 functions that did nothing now work, using addresses resolved at attach (docs/maps.md):
+  event dialog, NPC trade, synthesis, selected item, quantity window, bazaar price, and fish
+  stamina, parameters and time (read-only). Checked against the client's code and saved memory snapshots;
+  live-verified, including a synthesis with an ingredient placed by the API, except for confirming a
+  filled NPC trade (docs/live-checks.md). Fish writes are refused; `FightFish` remains a stub.
+- Fixed `HasWeaponSkill`, `HasTrait` and `HasPetCommand`, which tested the wrong part of the
+  ability mask. `HasWeaponSkill` in fact reported traits. `HasAbility` is unchanged.
+- Behaviour change: `Fish.FightTime` is the time left in 1/60 s, as in EliteMMO.API, instead of
+  the elapsed ticks.
+- Behaviour change: `GetContainerMaxCount` returns the real number of usable slots (80 for a
+  full-size bag) instead of 81 for every enabled bag, also for bags that are out of reach.
+- Behaviour change: `GetContainerCount` no longer counts the placeholder in slot 0, so it matches the number
+  shown in game. Callers must not use it as a loop limit: items can be in any slot up to 80.
+- `DialogInfo` no longer throws on text without options. Options are split with the client's own rules, so a
+  0x07 inside a two-byte character or control sequence no longer creates an extra option, and control
+  sequences no longer leave stray characters in the question or options.
+- New `DialogTools.GetVisibleOptions()`: the options as shown on screen. The game can hide options, so
+  `DialogIndex` does not always match `DialogInfo.Options` (seen live with a Survival Guide).
+- Read-only SmokeTest probes `known`, `bags` and `windows`, and `write-*` for the open window.
 - `Player.ViewMode` reads the client's own first-person flag instead of a zoom value that
   stays at "third person" after the camera key is used. Setting it to 1 now switches to
-  first person. The flag is located by signature; live verification is still pending.
+  first person. The flag is located by signature. Live-verified.
 - Fixed a client crash: the position and heading setters wrote to the wrong fields of the
   entity's wrapper object, and the heading overwrote its list pointer. Offsets now come from
   the client's own code, and nothing is written unless the wrapper matches the entity.
@@ -59,7 +78,7 @@ patches. All detour/patching code lives in FFXI.Hooks.
   README now states the Windower 4 requirement honestly; docs/windower-dependency.md
   maps which features need LuaCore vs the Windower MMF vs nothing.
 - Equipment table scan (content-signature, cross-validated against bags),
-  HasAbility raw-id/resource-id acceptance, WS unlock bits at 1024+wsId, recast
+  HasAbility raw-id/resource-id acceptance, WS bits (wrong, see Unreleased), recast
   1/60 s units, cast-bar fast-cast semantics, enum fixes, new SmokeTest modes
   (maskdump, ability, equipscan, castbar).
 - Attach failure throws a descriptive exception instead of returning null.

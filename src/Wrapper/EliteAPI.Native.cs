@@ -233,7 +233,7 @@ namespace FFXI.Memory
         }
 
         /// <summary>
-        /// Currently returns false (no data source located on the current game client).
+        /// Reads whether the synthesis window is open.
         /// </summary>
         /// <param name="apiObject">The opaque instance handle.</param>
         /// <returns>true if the craft menu is open; otherwise false.</returns>
@@ -243,7 +243,7 @@ namespace FFXI.Memory
         }
 
         /// <summary>
-        /// Currently returns 0 (no data source located on the current game client).
+        /// Reads the item id in a synthesis ingredient slot (0..7). 0 while the window is closed.
         /// </summary>
         /// <param name="apiObject">The opaque instance handle.</param>
         /// <param name="index">Craft slot index.</param>
@@ -254,7 +254,7 @@ namespace FFXI.Memory
         }
 
         /// <summary>
-        /// Currently returns 0 (no data source located on the current game client).
+        /// Reads the inventory position of the item in a synthesis ingredient slot (0..7). 0 while the window is closed.
         /// </summary>
         /// <param name="apiObject">The opaque instance handle.</param>
         /// <param name="index">Craft slot index.</param>
@@ -265,7 +265,7 @@ namespace FFXI.Memory
         }
 
         /// <summary>
-        /// Currently returns 0 (no data source located on the current game client).
+        /// Reads the amount in a synthesis ingredient slot (0..7). 0 while the window is closed.
         /// </summary>
         /// <param name="apiObject">The opaque instance handle.</param>
         /// <param name="index">Craft slot index.</param>
@@ -276,7 +276,7 @@ namespace FFXI.Memory
         }
 
         /// <summary>
-        /// Currently returns false (no data source located on the current game client).
+        /// Fills a synthesis ingredient slot (0..7), or clears it when all three values are 0. Fails while the window is closed.
         /// </summary>
         /// <param name="apiObject">The opaque instance handle.</param>
         /// <param name="index">Craft slot index.</param>
@@ -290,7 +290,7 @@ namespace FFXI.Memory
         }
 
         /// <summary>
-        /// Currently returns false (no data source located on the current game client).
+        /// Reads whether a synthesis is running.
         /// </summary>
         /// <param name="apiObject">The opaque instance handle.</param>
         /// <returns>true if the player is crafting; otherwise false.</returns>
@@ -300,7 +300,7 @@ namespace FFXI.Memory
         }
 
         /// <summary>
-        /// Currently returns 0 (no data source located on the current game client).
+        /// Reads a value that is the same whenever the same dialog opens (text width and question length, not a real id). 0 while no dialog is open.
         /// </summary>
         /// <param name="apiObject">The opaque instance handle.</param>
         /// <returns>The dialog id.</returns>
@@ -310,7 +310,7 @@ namespace FFXI.Memory
         }
 
         /// <summary>
-        /// Currently returns 0 (no data source located on the current game client).
+        /// Reads the number of options shown in the open event dialog.
         /// </summary>
         /// <param name="apiObject">The opaque instance handle.</param>
         /// <returns>The number of dialog options.</returns>
@@ -320,7 +320,7 @@ namespace FFXI.Memory
         }
 
         /// <summary>
-        /// Currently returns 0 (no data source located on the current game client).
+        /// Reads the 0-based index of the highlighted option in the open event dialog.
         /// </summary>
         /// <param name="apiObject">The opaque instance handle.</param>
         /// <returns>The selected dialog option index.</returns>
@@ -330,7 +330,7 @@ namespace FFXI.Memory
         }
 
         /// <summary>
-        /// Currently returns false (no data source located on the current game client).
+        /// Copies the raw text of the open event dialog into the supplied buffer.
         /// </summary>
         /// <param name="apiObject">The opaque instance handle.</param>
         /// <param name="lpBuffer">Output buffer to receive the dialog string.</param>
@@ -746,7 +746,7 @@ namespace FFXI.Memory
         }
 
         /// <summary>
-        /// Currently returns false (no data source located on the current game client).
+        /// Reads whether a fish is on the line. Live-verified on the current client.
         /// </summary>
         /// <param name="apiObject">The opaque instance handle.</param>
         /// <returns>true if a fish is on the line; otherwise false.</returns>
@@ -756,7 +756,7 @@ namespace FFXI.Memory
         }
 
         /// <summary>
-        /// Currently returns 0 (no data source located on the current game client).
+        /// Reads the stamina left of the hooked fish. 0 outside a fight.
         /// </summary>
         /// <param name="apiObject">The opaque instance handle.</param>
         /// <returns>The fish stamina value.</returns>
@@ -766,7 +766,7 @@ namespace FFXI.Memory
         }
 
         /// <summary>
-        /// Currently returns false (no data source located on the current game client).
+        /// Always refused and returns false: the client could free the fish record during the write.
         /// </summary>
         /// <param name="apiObject">The opaque instance handle.</param>
         /// <param name="stamina">Stamina value to write.</param>
@@ -777,7 +777,7 @@ namespace FFXI.Memory
         }
 
         /// <summary>
-        /// Currently returns 0 (no data source located on the current game client).
+        /// Reads the starting stamina of the hooked fish. 0 outside a fight.
         /// </summary>
         /// <param name="apiObject">The opaque instance handle.</param>
         /// <returns>The fish maximum stamina value.</returns>
@@ -787,7 +787,7 @@ namespace FFXI.Memory
         }
 
         /// <summary>
-        /// Currently returns 0 (no data source located on the current game client).
+        /// Reads the time left in the fight, in 1/60 s, counting down. 0 outside a fight.
         /// </summary>
         /// <param name="apiObject">The opaque instance handle.</param>
         /// <returns>The fish fight time value.</returns>
@@ -797,7 +797,7 @@ namespace FFXI.Memory
         }
 
         /// <summary>
-        /// Currently returns false (no data source located on the current game client).
+        /// Always refused and returns false: the client could free the fish record during the write.
         /// </summary>
         /// <param name="apiObject">The opaque instance handle.</param>
         /// <param name="time">Fight time value to write.</param>
@@ -808,7 +808,7 @@ namespace FFXI.Memory
         }
 
         /// <summary>
-        /// Currently returns 0 (no data source located on the current game client).
+        /// Reads the first parameter of the hooked fish (movement frequency). Not an item id. 0 outside a fight.
         /// </summary>
         /// <param name="apiObject">The opaque instance handle.</param>
         /// <returns>The first fish id.</returns>
@@ -818,7 +818,7 @@ namespace FFXI.Memory
         }
 
         /// <summary>
-        /// Currently returns 0 (no data source located on the current game client).
+        /// Reads the second parameter of the hooked fish (damage per correct arrow). Not an item id. 0 outside a fight.
         /// </summary>
         /// <param name="apiObject">The opaque instance handle.</param>
         /// <returns>The second fish id.</returns>
@@ -828,7 +828,7 @@ namespace FFXI.Memory
         }
 
         /// <summary>
-        /// Currently returns 0 (no data source located on the current game client).
+        /// Reads the third parameter of the hooked fish (arrow delay). Not an item id. 0 outside a fight.
         /// </summary>
         /// <param name="apiObject">The opaque instance handle.</param>
         /// <returns>The third fish id.</returns>
@@ -838,7 +838,7 @@ namespace FFXI.Memory
         }
 
         /// <summary>
-        /// Currently returns 0 (no data source located on the current game client).
+        /// Reads the fourth parameter of the hooked fish (stamina regained for pressing the wrong direction). Not an item id. 0 outside a fight.
         /// </summary>
         /// <param name="apiObject">The opaque instance handle.</param>
         /// <returns>The fourth fish id.</returns>
@@ -848,7 +848,7 @@ namespace FFXI.Memory
         }
 
         /// <summary>
-        /// Currently returns false (no data source located on the current game client).
+        /// Currently returns false: the field the original library wrote has not been identified on the current client.
         /// </summary>
         /// <param name="apiObject">The opaque instance handle.</param>
         /// <returns>true on success; otherwise false.</returns>
@@ -863,7 +863,7 @@ namespace FFXI.Memory
         /// </summary>
         /// <param name="apiObject">The opaque instance handle.</param>
         /// <param name="containerId">0-based container id (bag id).</param>
-        /// <returns>The occupied slot count, or 0 if the container is not enabled.</returns>
+        /// <returns>The number of items, or 0 if the container is not enabled.</returns>
         public static int GetContainerCount(IntPtr apiObject, int containerId)
         {
             return FFXI.Memory.Engine.Native.GetContainerCount(apiObject, containerId);
@@ -871,11 +871,10 @@ namespace FFXI.Memory
 
         /// <summary>
         /// Reads the maximum slot count of the specified inventory container.
-        /// Live-verified on the current client.
         /// </summary>
         /// <param name="apiObject">The opaque instance handle.</param>
         /// <param name="containerId">0-based container id (bag id).</param>
-        /// <returns>The container capacity, or 0 if the container is not enabled.</returns>
+        /// <returns>The number of usable slots (80 for a full-size bag), or 0 if the player does not have the container.</returns>
         public static int GetContainerMaxCount(IntPtr apiObject, int containerId)
         {
             return FFXI.Memory.Engine.Native.GetContainerMaxCount(apiObject, containerId);
@@ -908,7 +907,7 @@ namespace FFXI.Memory
         }
 
         /// <summary>
-        /// Currently returns false (no data source located on the current game client).
+        /// Writes the amount in the open gil entry window. Fails while it is closed or when the amount is above its maximum.
         /// </summary>
         /// <param name="apiObject">The opaque instance handle.</param>
         /// <param name="price">Bazaar price to write.</param>
@@ -919,7 +918,7 @@ namespace FFXI.Memory
         }
 
         /// <summary>
-        /// Currently returns 0 (no data source located on the current game client).
+        /// Reads the English name of the item whose description is on screen, from the embedded resources.
         /// </summary>
         /// <param name="apiObject">The opaque instance handle.</param>
         /// <param name="lpBuffer">Output buffer to receive the selected item name.</param>
@@ -931,7 +930,7 @@ namespace FFXI.Memory
         }
 
         /// <summary>
-        /// Currently returns 0 (no data source located on the current game client).
+        /// Reads the id of the item whose description is on screen. 0 while none is shown.
         /// </summary>
         /// <param name="apiObject">The opaque instance handle.</param>
         /// <returns>The selected item id.</returns>
@@ -941,7 +940,7 @@ namespace FFXI.Memory
         }
 
         /// <summary>
-        /// Currently returns 0 (no data source located on the current game client).
+        /// Reads the bag position of the item whose description is on screen. 0 while none is shown.
         /// </summary>
         /// <param name="apiObject">The opaque instance handle.</param>
         /// <returns>The selected item inventory index.</returns>
@@ -951,7 +950,7 @@ namespace FFXI.Memory
         }
 
         /// <summary>
-        /// Currently returns 0 (no data source located on the current game client).
+        /// Reads the amount in the open quantity window. 0 while it is closed.
         /// </summary>
         /// <param name="apiObject">The opaque instance handle.</param>
         /// <returns>The shop item count.</returns>
@@ -961,7 +960,7 @@ namespace FFXI.Memory
         }
 
         /// <summary>
-        /// Currently does nothing (no data source located on the current game client).
+        /// Writes the amount in the open quantity window, limited to 1..maximum. Does nothing while it is closed.
         /// </summary>
         /// <param name="apiObject">The opaque instance handle.</param>
         /// <param name="value">Shop item count value to write.</param>
@@ -971,7 +970,7 @@ namespace FFXI.Memory
         }
 
         /// <summary>
-        /// Currently returns 0 (no data source located on the current game client).
+        /// Reads the largest amount the open quantity window accepts. 0 while it is closed.
         /// </summary>
         /// <param name="apiObject">The opaque instance handle.</param>
         /// <returns>The maximum shop item count.</returns>
@@ -1239,10 +1238,10 @@ namespace FFXI.Memory
         }
 
         /// <summary>
-        /// Tests whether the specified trait id is set in the ability/trait bitmask.
+        /// Tests whether the current jobs have the specified trait.
         /// </summary>
         /// <param name="apiObject">The opaque instance handle.</param>
-        /// <param name="id">Trait id to test.</param>
+        /// <param name="id">Trait number (0..511), or the native id (number + 1536).</param>
         /// <returns>true if the trait is learned; otherwise false.</returns>
         public static bool HasTrait(IntPtr apiObject, uint id)
         {
@@ -1250,18 +1249,19 @@ namespace FFXI.Memory
         }
 
         /// <summary>
-        /// Tests whether the specified pet command id is set in the ability/trait bitmask.
+        /// Tests whether the specified blood pact or Ready move is available now. Other pet commands, such as Deploy or
+        /// Fight, are job abilities.
         /// </summary>
         /// <param name="apiObject">The opaque instance handle.</param>
-        /// <param name="id">Pet command id to test.</param>
-        /// <returns>true if the pet command is learned; otherwise false.</returns>
+        /// <param name="id">Number (0..511), which is the Windower id minus 512, or the native id (number + 1024).</param>
+        /// <returns>true if the command is available; otherwise false.</returns>
         public static bool HasPetCommand(IntPtr apiObject, uint id)
         {
             return FFXI.Memory.Engine.Native.HasPetCommand(apiObject, id);
         }
 
         /// <summary>
-        /// Tests whether the specified weapon skill id is set in the ability/trait bitmask.
+        /// Tests whether the specified weapon skill is available with the current jobs and weapon.
         /// </summary>
         /// <param name="apiObject">The opaque instance handle.</param>
         /// <param name="id">Weapon skill id to test.</param>
@@ -1370,7 +1370,7 @@ namespace FFXI.Memory
         // game code.
 
         /// <summary>
-        /// Currently returns false (no data source located on the current game client).
+        /// Reads whether the NPC trade window is open.
         /// </summary>
         /// <param name="apiObject">The opaque instance handle.</param>
         /// <returns>true if the trade menu is open; otherwise false.</returns>
@@ -1380,7 +1380,7 @@ namespace FFXI.Memory
         }
 
         /// <summary>
-        /// Currently returns 0 (no data source located on the current game client).
+        /// Reads the item id in an NPC trade slot (0..7). 0 while the window is closed.
         /// </summary>
         /// <param name="apiObject">The opaque instance handle.</param>
         /// <param name="index">Trade slot index.</param>
@@ -1391,7 +1391,7 @@ namespace FFXI.Memory
         }
 
         /// <summary>
-        /// Currently returns 0 (no data source located on the current game client).
+        /// Reads the inventory position of the item in an NPC trade slot (0..7). 0 while the window is closed.
         /// </summary>
         /// <param name="apiObject">The opaque instance handle.</param>
         /// <param name="index">Trade slot index.</param>
@@ -1402,7 +1402,7 @@ namespace FFXI.Memory
         }
 
         /// <summary>
-        /// Currently returns 0 (no data source located on the current game client).
+        /// Reads the amount in an NPC trade slot (0..7). 0 while the window is closed.
         /// </summary>
         /// <param name="apiObject">The opaque instance handle.</param>
         /// <param name="index">Trade slot index.</param>
@@ -1413,7 +1413,7 @@ namespace FFXI.Memory
         }
 
         /// <summary>
-        /// Currently returns false (no data source located on the current game client).
+        /// Fills an NPC trade slot (0..7), or clears it when all three values are 0. Fails while the window is closed.
         /// </summary>
         /// <param name="apiObject">The opaque instance handle.</param>
         /// <param name="index">Trade slot index.</param>

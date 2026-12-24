@@ -18,7 +18,8 @@ namespace FFXI.Memory
             public string Question { get; set; }
 
             /// <summary>
-            /// Gets or sets the cleaned selectable option strings.
+            /// Gets or sets the cleaned option strings of the text, including options the game hides. Do not combine with
+            /// <see cref="DialogTools.DialogIndex"/>; use <see cref="DialogTools.GetVisibleOptions"/> for that.
             /// </summary>
             public List<string> Options { get; set; }
 
@@ -41,25 +42,26 @@ namespace FFXI.Memory
                     return;
                 }
 
-                int num = rawDialog.IndexOf("\v", StringComparison.InvariantCultureIgnoreCase);
-                Question = ChatTools.CleanChatLine(rawDialog.Substring(0, num - 1));
-                rawDialog.Substring(num + 1).Split(new string[1] { "\a" }, StringSplitOptions.RemoveEmptyEntries).ToList()
-                    .ForEach(delegate (string o)
-                    {
-                        Options.Add(ChatTools.CleanChatLine(o));
-                    });
+                string question;
+                List<string> options = Engine.DialogText.Split(rawDialog, out question);
+                Question = ChatTools.CleanChatLine(question);
+                if (options != null)
+                {
+                    Options.AddRange(options.Where(o => o.Length > 0).Select(ChatTools.CleanChatLine));
+                }
             }
         }
 
         /// <summary>
-        /// Provides access to NPC dialog state. Currently returns safe defaults (no data source located on the current game client).
+        /// Provides access to the event dialog with selectable options.
         /// </summary>
         public class DialogTools
         {
             private readonly IntPtr _instance;
 
             /// <summary>
-            /// Gets the current dialog id. Currently returns 0 (no data source located on the current game client).
+            /// Gets a value that is the same whenever the same dialog opens, or 0 while none is open. It is made up of the
+            /// text width and question length, not a real id, so two different dialogs can share it.
             /// </summary>
             public int DialogId
             {
@@ -70,7 +72,8 @@ namespace FFXI.Memory
             }
 
             /// <summary>
-            /// Gets the current dialog index. Currently returns 0 (no data source located on the current game client).
+            /// Gets the 0-based index of the highlighted option among the options on screen, see
+            /// <see cref="GetVisibleOptions"/>.
             /// </summary>
             public ushort DialogIndex
             {
@@ -81,7 +84,7 @@ namespace FFXI.Memory
             }
 
             /// <summary>
-            /// Gets the number of selectable dialog options. Currently returns 0 (no data source located on the current game client).
+            /// Gets the number of options on screen. The text can contain more: the game hides options that do not apply.
             /// </summary>
             public int DialogOptionCount
             {
@@ -101,7 +104,8 @@ namespace FFXI.Memory
             }
 
             /// <summary>
-            /// Reads the raw dialog text. Currently returns <see cref="string.Empty"/> (no data source located on the current game client).
+            /// Reads the raw text of the open dialog: question, <c>\a\v</c>, then the options separated by <c>\a</c>.
+            /// Returns <see cref="string.Empty"/> while no dialog is open.
             /// </summary>
             /// <returns>The raw dialog text.</returns>
             public string GetDialogText()
@@ -122,6 +126,42 @@ namespace FFXI.Memory
             public DialogInfo GetDialog()
             {
                 return new DialogInfo(GetDialogText());
+            }
+
+            /// <summary>
+            /// Gets the options shown on screen, in order, so that <see cref="DialogIndex"/> is the position of the highlighted
+            /// one. Leaves out the options the game hides. Not part of the original EliteMMO API.
+            /// </summary>
+            /// <returns>The cleaned option texts, or an empty list when no dialog is open or it could not be read.</returns>
+            public List<string> GetVisibleOptions()
+            {
+                var result = new List<string>();
+                int[] positions = Engine.Native.GetVisibleDialogOptions(_instance);
+                string text = GetDialogText();
+                int[] currentPositions = Engine.Native.GetVisibleDialogOptions(_instance);
+                if (positions == null || currentPositions == null || !positions.SequenceEqual(currentPositions))
+                {
+                    return result;
+                }
+
+                string question;
+                List<string> all = Engine.DialogText.Split(text, out question);
+                if (all == null)
+                {
+                    return result;
+                }
+
+                foreach (int position in positions)
+                {
+                    if (position >= all.Count)
+                    {
+                        return new List<string>();
+                    }
+
+                    result.Add(ChatTools.CleanChatLine(all[position]));
+                }
+
+                return result;
             }
         }
     }

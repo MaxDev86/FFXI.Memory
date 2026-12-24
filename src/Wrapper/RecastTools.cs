@@ -64,7 +64,7 @@ namespace FFXI.Memory
             /// Gets the remaining recast time for the spell at the specified spell index. Live-verified on the current game client.
             /// </summary>
             /// <param name="index">Spell index.</param>
-            /// <returns>Remaining recast time in seconds, or 0 if ready.</returns>
+            /// <returns>The client's raw remaining-recast counter (not converted to seconds), or 0 if ready.</returns>
             public int GetSpellRecast(int index)
             {
                 return EliteAPI.GetSpellRecast(_instance, index);

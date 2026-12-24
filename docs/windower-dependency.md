@@ -43,6 +43,8 @@ Windower shared memory (dead without Windower):
 
 Loader-independent (work on any client, incl. bare/Ashita):
 
+- Bag capacity, dialog, trade, synthesis, quantity, selected-item and gil windows,
+  and the fish record: resolved at attach in FFXiMain.dll (`ClientAnchors`).
 - Entities, party struct, follow state/destination, cast bar, target, and local
   buff remaining times — anchored in FFXiMain.dll (game-version-sensitive instead).
   Buff expiry addresses are signature-resolved at attach; presence ids still use LuaCore.
@@ -57,9 +59,10 @@ In priority order — highest value, best-documented first:
    Cure/Debuff/Bard presence detection on bare clients.
 2. **Recasts** (spell + ability arrays). Needed by every module's gating.
 3. **Known-spell / ability masks.** The client's spell menu reads these
-   natively; find the native mask the menu code uses.
+   natively; find the native mask the menu code uses. Candidate for abilities:
+   Fx+0x9E0A2C (docs/maps.md, "Known-ability mask").
 4. **Bags / inventory.** Large but mechanical; the equipment-table scan can
-   then drop its LuaCore anchor too.
+   then drop its LuaCore anchor too. Both are located: docs/maps.md, "Inventory block".
 5. **SendString without Windower.** The client has a native text-input
    buffer (the original EliteAPI wrote to it). Until this exists, casting
    stays Windower-only even with all reads native.

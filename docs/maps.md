@@ -311,9 +311,9 @@ the old MenuHunt 0-based scan failed):
     home-point dialog = "query".
   - NB: element offsets +0x68/+0xEC match v8's old help chain offsets exactly.
   - Slots go stale when no dialog is open; CurePlease gates on IsMenuOpen anyway.
-  - Dialog VISIBLE text ("Allow yourself to be revived?") is NOT ASCII-resident
-    (DAT-encoded); only title/help strings are. FFXiMain+0x579498 is a static
-    inline text buffer seen holding stale dialog text.
+  - Dialog VISIBLE text is also resident, as raw text in a static buffer: see
+    "Event dialog" below. (An earlier note here said it was not.)
+    FFXiMain+0x579498 is a static inline text buffer seen holding stale dialog text.
 MAIN MENU IS TWO PAGES (user-documented), both titled "Commands"; pages are SEPARATE objects:
   page 1: Status/Equipment/Magic/Items/Synthesis/Abilities/Party/Trade/Search/Linkshell/
           Region Info/Map (12 items; in mog-house zones "Map" -> "Mog House")
@@ -336,11 +336,12 @@ First-person flag: byte at FFXiMain+0x489130, i.e. +0x28 of the AutoFollow state
   fixed-offset fallback. Exactly one hit in the unpacked client, three module dumps and the
   2026-12-23 crash dump, always at Fx+0x489130.
 - Dump evidence (2026-12-23): reads 1 in a session where numpad 5 had just been pressed,
-  0 in the other sessions with dumps. Live check of both states still pending.
+  0 in the other sessions with dumps.
 - SetPlayerViewMode(1) writes the flag, which is all the client's setter does on entry. The
   key handler additionally sets the field of view (280.0 at *(Fx+0x457AAC)+0x2F8); that is
   not replicated. 0 is refused: leaving also clears bit 2 of the player wrapper's +0xB2 and
-  restores the field of view. Write NOT yet live-verified.
+  restores the field of view. Write LIVE-VERIFIED 2026-12-24 with
+  `viewmode=1`: the view changed at once and the camera key still worked normally afterwards.
 - Earlier revisions derived the mode from the float at Fx+0x456F2C (zoom steps 0..8, treated
   as first person from 7.5). It read 0.0 in the session above although the flag was 1, so
   callers that toggle until first person is reported kept flipping the view.
@@ -353,8 +354,8 @@ table as the dialog title/help elements:
   while (Percent < 1) wait loop works as-is. Count=ratio, Max=1 by construction.
 - Element record id 0x88019600, owner window 0x2AD2A8E8 (owner+0x0C -> element,
   same pattern as dialog elements).
-- Element table also has sibling gauge elements: Fx+0x5793B8 (id 0x88019500),
-  Fx+0x579410 (id 0x88019400) - purpose unknown (gauge frame/background?).
+- Neighbouring globals are other windows, not gauges: Fx+0x5793B8 is the quantity window
+  ("itemctrl", see "Client windows"). Fx+0x579410 is unidentified.
 - CAUTION: the rendered tween float in the 0x25xxxxxx render heap (e.g. 0x25E7871C
   first capture) is a FALSE lead - tween slots are recycled per animation; the
   0x2A-arena element above is the authoritative source.
@@ -430,6 +431,124 @@ character run to the target; game keeps recomputing the destination while flag=1
 - NOT verified: whether 0x9F4938 survives client restarts (re-check next session);
   where the sub-job 0x0044 buffer lives (unused - /BLU cannot set spells).
 
+## Client windows (LIVE-VERIFIED 2026-12-24)
+
+The client has its own table of windows. Each entry is 0x2C bytes: the 16-character name
+("menu    handover") at +0x00 and the address of a global at +0x20. The global holds a pointer to the
+window object, which is created once and reused.
+
+`ClientAnchors.ResolveWindows` reads that table at attach, so no window offset is hard-coded. The names
+also occur elsewhere in the module; an entry counts only if the records 0x2C before and after it are
+entries too. An unresolved window reads as closed.
+
+Every window object starts the same way:
+- +0x00 vtable, inside FFXiMain
+- +0x08 pointer to the on-screen window, 0 while closed. The rest of the object keeps its old values
+  after closing, so everything below is only read or written while this is not 0.
+
+| Window | Name | Global | Layout used |
+|---|---|---|---|
+| NPC trade | `handover` | Fx+0x5793A8 | +0x18 + slot*4: item id u16, bag index u8, count u8 (8 slots). Also gil slot +0x14, gil amount u32 +0x3C, target index +0x44, target id +0x48 |
+| Synthesis | `tskill1` | Fx+0x664664 | crystal index u8 +0x14, item index u8 +0x15+i, crystal id u16 +0x20, item id u16 +0x22+i*2, count u8 +0x36+i (10 slots, API uses 8) |
+| Quantity | `itemctrl` | Fx+0x5793B8 | maximum u8 +0x22, current u8 +0x23 |
+| Item description | `iteminfo` | Fx+0x5793BC | pointer to item record +0x1C (id u16 at record+0xB0), bag index u8 +0x26 |
+| Gil amount | `moneyctr` | Fx+0x579404 | maximum u32 +0x24, value u32 +0x28 |
+| Event dialog | `query` | Fx+0x579618 | see "Event dialog" |
+
+Trades between players use another window (`trade`, Fx+0x579640) with its own class; not covered.
+
+Provenance (offsets in the unpacked client):
+- Trade: builder of outgoing packet 0x36 at Fx+0x13B0D0.
+- Synthesis: builder of outgoing packet 0x96 at Fx+0xE41A0, called from Fx+0x1E1D40.
+- Quantity: methods of the window's vtable Fx+0x334E78, which keep the current value within 1..maximum.
+- Item description: vtable Fx+0x334F20. In a snapshot, record id and index matched the item at that bag
+  position. The item name is not read from memory but taken from the embedded resources by id.
+- Gil amount: opener Fx+0x142190(value, maximum, callback, data).
+- The trade, synthesis, fish and gil offsets are the same as in the original EliteAPI.dll.
+
+SetTradeItem/SetCraftItem accept an all-zero slot (clear) or id 1..0xFFFE, bag index 1..80, count 1..99.
+They do not check that the item really is at that bag position. None of the setters confirms a window.
+
+Live results (2026-12-24): the game displays every written value. A written shop quantity of 3 bought exactly
+three, a written bazaar price was listed, and a synthesis with one ingredient placed by SetCraftItem was
+carried out normally. A written trade slot showed the item but was cancelled, so confirming a trade is
+untested, as is clearing a slot. All setters refused with the windows closed.
+
+## Event dialog (text, index and option count LIVE-VERIFIED 2026-12-24)
+
+Window `query` (constructor Fx+0x14F300, vtable Fx+0x3363C8):
+- +0x14 option list; its count is the u32 at **+0x24**
+- **+0x30** u16 highlighted option, 0-based (Fx+0x14F6C0 limits it to 0..count-1)
+- +0x32 u16 first visible option (three fit on screen)
+- **+0x34** u16 widest line in pixels, +0x36 u16 question length. The original library returned these two
+  as one dword under the name "dialog id". Kept for compatibility; it is not an id.
+- +0x38 question as font glyph numbers, +0x548 result, +0x53C callback
+
+Raw text: static buffer **Fx+0x48A2B8**, zero-terminated. Format: question, 0x07 0x0B, then options
+separated by 0x07, with control codes inside. `Engine.DialogText` splits it with the client's own rules:
+- A byte >= 0x80 is taken together with the byte after it. 0x7F starts a sequence of 2 bytes, or 3 when the
+  second byte is 34, 35, 36, 80, 84, 86, 8C or 92 (hex), or 4 when it is 38. A 0x07 or 0x0B inside is not a separator.
+- 0x7F sequences are skipped completely: nothing of them reaches the screen.
+- 0x1E and 0x1F are **not** special while splitting, unlike in chat lines: a 0x07 after them does start a new option.
+  The drawing step (Fx+0x129980, for the question and each option) then takes them and the next byte as a colour
+  change, which shows no character.
+- Empty options are numbered too.
+- Provenance: jump tables at Fx+0xB2838 and Fx+0xB28CC, byte tables at Fx+0xB284C and Fx+0xB28D8. The same in the
+  unpacked client and a saved memory image. Checked offline only.
+- Provenance: the event code at Fx+0xB2668 walks this buffer and fills the window. Address resolved by
+  signature (`ClientAnchors.DialogTextPattern`, one hit at Fx+0xB26BA).
+- The client leaves out options masked off by the event, so the text can hold more options than +0x24
+  counts, and the index counts only the visible ones.
+- LIVE 2026-12-24: a Survival Guide held four options in the text and three on screen ("Field Support."
+  hidden; towns do not offer it), so index 2 was the fourth option of the text.
+- Mapping: +0x14 points to the first list node (+0 next node, +0x10 option; append at Fx+0x127910). The
+  option's u16 at **+0x104** is its 1-based position in the raw text: the parser counts every option and
+  passes the number to Fx+0x14F560 only for visible ones. Used by `DialogTools.GetVisibleOptions`; LIVE-VERIFIED
+  2026-12-24 with that guide.
+- The buffer keeps the last text after closing. Dialogs the client opens without event text (not seen in
+  the snapshots) could show the previous text; check this in game.
+
+## Known-ability mask (LuaCore; decoded from saved snapshots 2026-12-24)
+
+obj = *(ctx+4). The client's 0x00AC packet is copied to obj+0x33778 with its 4-byte header, so the bits
+start at **obj+0x3377C** (0x100 bytes). Bit numbers are the client's native command ids:
+
+| Native ids | Kind |
+|---|---|
+| 0..511 | weapon skills usable now |
+| 512..1023 | job abilities (Windower id + 512) |
+| 1024..1535 | blood pacts and Ready moves ("pet commands") |
+| 1536..2047 | traits |
+
+- Proof: on a WHM99/SCH59 with a club, the four ranges decode to exactly the club weapon skills, the WHM/SCH
+  abilities, no pet commands, and the WHM/SCH traits.
+- Earlier versions started at obj+0x337BC, which is where job abilities begin. `HasAbility` was right
+  because of that. `HasWeaponSkill` tested 1024 + id from there, i.e. **traits**, and the 2026-11-14 note
+  calling that verified was wrong. `HasTrait` and `HasPetCommand` were wrong as well.
+- `HasAbility` takes the Windower id or the native id. The original library treated ids below 512 as weapon
+  skills; that differs on purpose because Cure Please passes Windower ids. The other three take the
+  native id or the number within their kind.
+- Commands such as Deploy, Retrieve, Fight or Assault are **job abilities** (Windower ids below 512), so they
+  belong to `HasAbility`, not `HasPetCommand`. LIVE 2026-12-24 on PUP: Deploy, Deactivate, Retrieve and the
+  eight maneuvers appeared there with the automaton out and were gone again without it.
+- `HasPetCommand` LIVE-VERIFIED 2026-12-24: on SMN it listed the ten blood pacts of Ifrit, then the ten of Garuda,
+  and none without an avatar; on BST the two Ready moves of a jug pet. The number is the Windower id minus 512.
+  The Astral Flow pacts (Inferno, Aerial Blast) were not listed; Astral Flow was not active.
+- The mask covers what is available now (current jobs, weapon, active Arts), not everything ever learned.
+- The module holds another copy without the header at Fx+0x9E0A2C. Not used; a possible Windower-free source.
+
+## Inventory block (FFXiMain; from client code and saved snapshots 2026-12-24)
+
+P = *(Fx+0x4E0F48), resolved by signature (`ClientAnchors.InventoryPattern`, one hit at Fx+0xEB695).
+- P+0x9868: 18 bags, 0xDEC bytes each, 81 slots of 0x2C. Item ids matched LuaCore's copy for all 18 bags in
+  the snapshot. Not used yet.
+- **P+0x19891 + bag**: u8 bag size including the unused slot 0. 81 for a full-size bag. `GetContainerMaxCount`
+  returns this minus 1, as the original library did. It used to return 81 for every enabled bag.
+- P+0x19A54: equipment table, 16 x {slot u32, position u32: low byte slot, high byte bag}. Not used yet; could
+  replace the memory scan behind `GetEquippedItem`.
+- **P+0x19DD4**: u32 synthesis state, 1 = request sent, 2 = running. `IsCrafting` tests for 2.
+- Bag slot 0 holds a placeholder (id 0xFFFF). `GetContainerCount` leaves it out.
+
 ## Fishing minigame (live-verified 2026-11-13, ~15 real fights incl. Lik catches)
 
 The fishing minigame is a state machine running **on the player entity object**
@@ -446,27 +565,57 @@ Entity (E) fishing fields:
 - E+0xA0: fishing UI root element (children named "fsh0".."fsh9", 0x1C0-byte
   heap records with the name id at +0x20; fsh3-fsh6 are the four arrows).
 
-Fight elapsed timer (implemented as FishTools.FightTime):
+Fight elapsed timer (FishTools.FightTime until 2026-12-24, not used any more):
 - dword at **Fx+0x4890A8**: zeroed at fight start, +1 per update tick (~30/s),
   frozen at catch/escape. Verified: 258 ticks = 8.6s fight; 532 ticks = 17.7s.
 
-NOT FOUND (documented dead ends, do not retry blindly):
-- Fish stamina / max stamina: not in the static image, not in the fsh element
-  records, not in the gauge-element table (Fx+0x579200..0x579800 +0x1C floats),
-  not at the old-EliteAPI struct layout (heap pair scans, 3 strategies).
-  Old-layout fields (max+0/cur+4/ids+0x14/time+0x20) do not exist on this client.
-- Fish id: packet 0x0115 carries no item id; identity is server-side until the
-  catch message. Address Fx+0x15BD6C held 688 (Arrowwood Log) through entire
-  sessions but never updated to 5129 (Lik) across 6 Lik catches — unrelated field.
-- The waiting-window menu object (*(Fx+0x622A44)) goes to 0 during the fight and
-  its heap record is not updated during the fight — it is not the minigame state.
-- FightFish / SetFishStamina / FishId1-4: stubs return 0/false by design.
+### Fish record (reads LIVE-VERIFIED 2026-12-24; writes refused)
 
-Addon confirmation (Windower4/addons/fisher, reviewed 2026-11-13): the fisher
-addon identifies hooked fish by reading INCOMING PACKET 0x115 parameters and
-computing a lookup uid (stamina_base + arrow fields + size) against its own
-item database — i.e. fish identity is never stored in client memory. It fights
-fish by INJECTING OUTGOING PACKET 0x110 with a computed stamina_percent; the
-client computes stamina locally only to report it back to the server. This
-confirms: FishId* cannot be implemented from memory (packet-only), and stamina
-is a transient fight-computation value, not a persistent struct field.
+**F = *(Fx+0x489098)**, a 0x38-byte heap record. The pointer is 0 outside a fight. The handler of incoming
+packet 0x0115 (Fx+0x9FD30) allocates and fills the record; the client frees it when the fight ends, so the
+pointer is read again for every access. Resolved by signature (`ClientAnchors.FishPattern`, one hit at
+Fx+0x9FD46).
+
+| Offset | Meaning | API |
+|---|---|---|
+| +0x00 | starting stamina | MaxStamina |
+| +0x04 | current stamina | Stamina |
+| +0x08 | stamina shown on the bar | |
+| +0x0C | arrow delay | Id3 |
+| +0x10 | regeneration (packet value - 128) | |
+| +0x14 | movement frequency (packet value x 20) | Id1 |
+| +0x18 | stamina lost per correct arrow | Id2 |
+| +0x1C | stamina regained for pressing the wrong direction | Id4 |
+| +0x20 | time left in 1/60 s (packet seconds x 60), counting down | FightTime |
+| +0x24 | time-out already reported | |
+| +0x28, +0x2C | angler's sense flags | |
+| +0x30, +0x34 | arrow direction, arrow time | |
+
+- These are the offsets of the original EliteAPI.dll. The Id1..Id4 values are not item ids: they are the
+  packet's parameters, which together identify the kind of fish. The item id itself is not sent before the
+  catch.
+- `FightTime` now returns the time left, as the original did. It used to return the elapsed ticks.
+- LIVE: eleven fights logged with `SmokeTest windows`. In the nine fights with parameters 280,1440,3,540 each
+  correct arrow took 1440 or exactly twice that, and a wrong direction gave back 540 or a quarter of it (135),
+  never past the maximum, on top of the steady drain. The parameters never changed during a fight, and everything
+  returned to 0 afterwards.
+- Client code (Fx+0x89850): while an arrow shows, the right direction takes +0x18 and the wrong one adds +0x1C.
+  When the flag at *(Fx+0x489094)+4 is set, the right one takes double and the wrong one adds only a quarter.
+  Holding a direction while no arrow shows also adds stamina. Letting an arrow expire adds nothing.
+- The starting stamina varies between fights with equal parameters (8448..8976), so it does not identify a fish.
+- The timer ran about 3% faster than real time (seven to thirteen seconds measured per fight), so treat it as
+  game ticks.
+- Reads are rejected unless 0 < maximum <= 0xFFFF and the other values are in range.
+- The 2026-11-13 search concluded this record did not exist. It missed it because the record lives only
+  during a fight.
+- `FightFish` is still a stub. The original wrote 2 at +0x14 of a second structure. A candidate is the fight
+  state at Fx+0x489078 (-1..2, 2 = arrow shown), but nothing proves they are the same field.
+- Writes are refused: the client can free the record between our read and write, and the write would then
+  land in memory used for something else.
+
+Other observations from 2026-11-13:
+- Address Fx+0x15BD6C held 688 (Arrowwood Log) through entire sessions and never followed the catch;
+  unrelated.
+- The waiting-window menu object (*(Fx+0x622A44)) goes to 0 during the fight.
+- The Windower addon "fisher" identifies fish from the same 0x0115 parameters and reports the result of the
+  fight with outgoing packet 0x0110.

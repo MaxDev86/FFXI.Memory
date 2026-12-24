@@ -27,14 +27,14 @@ namespace FFXI.Memory
         }
 
         /// <summary>
-        /// Provides access to the craft menu. Currently returns safe defaults (no data source located on the current game client).
+        /// Provides access to the synthesis window.
         /// </summary>
         public class CraftMenuTools
         {
             private readonly IntPtr _instance;
 
             /// <summary>
-            /// Gets whether the craft menu is open. Currently returns <c>false</c> (no data source located on the current game client).
+            /// Gets whether the synthesis window is open.
             /// </summary>
             public bool IsCraftMenuOpen
             {
@@ -45,7 +45,7 @@ namespace FFXI.Memory
             }
 
             /// <summary>
-            /// Gets whether a crafting action is in progress. Currently returns <c>false</c> (no data source located on the current game client).
+            /// Gets whether a synthesis is in progress.
             /// </summary>
             public bool IsCrafting
             {
@@ -65,7 +65,7 @@ namespace FFXI.Memory
             }
 
             /// <summary>
-            /// Reads the craft item at the specified menu slot. Currently returns a zeroed item (no data source located on the current game client).
+            /// Reads the ingredient at the specified slot. All values are 0 for an empty slot or a closed window. The crystal is not included.
             /// </summary>
             /// <param name="index">Menu slot index (0..7).</param>
             /// <returns>A <see cref="CraftItem"/> describing the slot.</returns>
@@ -80,7 +80,7 @@ namespace FFXI.Memory
             }
 
             /// <summary>
-            /// Reads all eight craft menu slots. Currently returns eight zeroed items (no data source located on the current game client).
+            /// Reads all eight ingredient slots.
             /// </summary>
             /// <returns>A list of <see cref="CraftItem"/> values.</returns>
             public List<CraftItem> GetCraftItems()
@@ -95,7 +95,7 @@ namespace FFXI.Memory
             }
 
             /// <summary>
-            /// Sets the craft item at the specified menu slot. Currently returns <c>false</c> (no data source located on the current game client).
+            /// Sets the ingredient at the specified slot, or clears the slot when all values are 0. Fails while the window is closed.
             /// </summary>
             /// <param name="index">Menu slot index (0..7).</param>
             /// <param name="itemId">Item id to place in the slot.</param>

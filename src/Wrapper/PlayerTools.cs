@@ -1026,7 +1026,7 @@ namespace FFXI.Memory
             /// <summary>
             /// Determines whether the player has learned the specified ability.
             /// </summary>
-            /// <param name="id">The ability id.</param>
+            /// <param name="id">Job ability number as used by Windower, or the resource id (number + 512).</param>
             /// <returns><c>true</c> if the ability is learned; otherwise, <c>false</c>.</returns>
             public bool HasAbility(uint id)
             {
@@ -1044,9 +1044,9 @@ namespace FFXI.Memory
             }
 
             /// <summary>
-            /// Determines whether the player has the specified trait.
+            /// Determines whether the current jobs have the specified trait.
             /// </summary>
-            /// <param name="id">The trait id.</param>
+            /// <param name="id">Trait number (0..511), or the native id (number + 1536).</param>
             /// <returns><c>true</c> if the trait is active; otherwise, <c>false</c>.</returns>
             public bool HasTrait(uint id)
             {
@@ -1054,9 +1054,10 @@ namespace FFXI.Memory
             }
 
             /// <summary>
-            /// Determines whether the player has the specified pet command.
+            /// Determines whether the specified blood pact or Ready move is available now. Other pet commands, such as Deploy
+            /// or Fight, are job abilities: use <see cref="HasAbility"/>.
             /// </summary>
-            /// <param name="id">The pet command id.</param>
+            /// <param name="id">Number (0..511), which is the Windower id minus 512, or the native id (number + 1024).</param>
             /// <returns><c>true</c> if the command is available; otherwise, <c>false</c>.</returns>
             public bool HasPetCommand(uint id)
             {
@@ -1064,7 +1065,7 @@ namespace FFXI.Memory
             }
 
             /// <summary>
-            /// Determines whether the player has learned the specified weapon skill.
+            /// Determines whether the specified weapon skill is available with the current jobs and weapon.
             /// </summary>
             /// <param name="id">The weapon skill id.</param>
             /// <returns><c>true</c> if the weapon skill is learned; otherwise, <c>false</c>.</returns>

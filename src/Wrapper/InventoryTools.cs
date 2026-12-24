@@ -14,7 +14,7 @@ namespace FFXI.Memory
             private readonly IntPtr _instance;
 
             /// <summary>
-            /// Gets the name of the currently selected item. Currently returns <see cref="string.Empty"/> (no data source located on the current game client).
+            /// Gets the English name of the item whose description is on screen, or <see cref="string.Empty"/>.
             /// </summary>
             public string SelectedItemName
             {
@@ -27,7 +27,7 @@ namespace FFXI.Memory
             }
 
             /// <summary>
-            /// Gets the id of the currently selected item. Currently returns 0 (no data source located on the current game client).
+            /// Gets the id of the item whose description is on screen, or 0.
             /// </summary>
             public uint SelectedItemId
             {
@@ -38,7 +38,7 @@ namespace FFXI.Memory
             }
 
             /// <summary>
-            /// Gets the index of the currently selected item. Currently returns 0 (no data source located on the current game client).
+            /// Gets the bag position of the item whose description is on screen, or 0.
             /// </summary>
             public uint SelectedItemIndex
             {
@@ -49,7 +49,7 @@ namespace FFXI.Memory
             }
 
             /// <summary>
-            /// Gets the current shop item count. Currently returns 0 (no data source located on the current game client).
+            /// Gets the amount in the open quantity window, or 0 while it is closed.
             /// </summary>
             public uint ShopItemCount
             {
@@ -60,7 +60,8 @@ namespace FFXI.Memory
             }
 
             /// <summary>
-            /// Gets or sets the maximum shop item count. Currently returns 0 and ignores writes (no data source located on the current game client).
+            /// Gets the largest amount the open quantity window accepts, or 0 while it is closed. As in the original API,
+            /// setting this property changes the current amount (<see cref="ShopItemCount"/>), not the maximum.
             /// </summary>
             public uint ShopItemCountMax
             {
@@ -84,20 +85,20 @@ namespace FFXI.Memory
             }
 
             /// <summary>
-            /// Gets the number of occupied slots in the specified container. Live-verified on the current game client.
+            /// Gets the number of items in the specified container.
             /// </summary>
             /// <param name="containerId">0-based container id (bag id).</param>
-            /// <returns>The number of items in the container, or 0 if the container is disabled or unknown.</returns>
+            /// <returns>The number of items, or 0 if the container is disabled or unknown. Items can be in any slot, so check slots 1 to 80 to find them all.</returns>
             public int GetContainerCount(int containerId)
             {
                 return EliteAPI.GetContainerCount(_instance, containerId);
             }
 
             /// <summary>
-            /// Gets the maximum capacity of the specified container. Live-verified on the current game client.
+            /// Gets the number of usable slots in the specified container (80 for a full-size bag).
             /// </summary>
             /// <param name="containerId">0-based container id (bag id).</param>
-            /// <returns>The container capacity, or 0 if the container is disabled.</returns>
+            /// <returns>The container capacity, or 0 if the player does not have the container.</returns>
             public int GetContainerMaxCount(int containerId)
             {
                 return EliteAPI.GetContainerMaxCount(_instance, containerId);
@@ -137,7 +138,8 @@ namespace FFXI.Memory
             }
 
             /// <summary>
-            /// Sets the bazaar price for the selected item. Currently returns <c>false</c> (no data source located on the current game client).
+            /// Sets the amount in the open gil entry window, which is where a bazaar price is typed. The price still has to be
+            /// confirmed in game. Fails while the window is closed.
             /// </summary>
             /// <param name="price">Price in gil.</param>
             /// <returns><c>true</c> if the price was set; otherwise, <c>false</c>.</returns>

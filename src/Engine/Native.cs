@@ -191,21 +191,106 @@ namespace FFXI.Memory.Engine
             return inst != null && Chat.GetChatLineRaw(inst, index, buffer, size);
         }
 
-        // ---------- craft menu (inert) ----------
+        // ---------- craft menu ("tskill1" window; layout from client code, see docs/maps.md) ----------
 
-        public static bool IsCraftMenuOpen(IntPtr apiObject) { return false; }
-        public static ushort GetCraftItemId(IntPtr apiObject, int index) { return 0; }
-        public static byte GetCraftItemIndex(IntPtr apiObject, int index) { return 0; }
-        public static byte GetCraftItemCount(IntPtr apiObject, int index) { return 0; }
-        public static bool SetCraftItem(IntPtr apiObject, int index, ushort itemId, byte itemIndex, byte itemCount) { return false; }
-        public static bool IsCrafting(IntPtr apiObject) { return false; }
+        private static uint CraftWindow(Instance inst)
+        {
+            return inst != null ? ClientUi.OpenWindow(inst, inst.Mem.Anchors.CraftWindow) : 0;
+        }
 
-        // ---------- dialog (inert) ----------
+        private static bool ValidSlot(int index)
+        {
+            return index >= 0 && index < ClientUi.ITEM_SLOTS;
+        }
 
-        public static int GetDialogId(IntPtr apiObject) { return 0; }
-        public static int GetDialogOptionCount(IntPtr apiObject) { return 0; }
-        public static ushort GetDialogIndex(IntPtr apiObject) { return 0; }
-        public static bool GetDialogString(IntPtr apiObject, byte[] lpBuffer, int size) { return false; }
+        public static bool IsCraftMenuOpen(IntPtr apiObject)
+        {
+            return CraftWindow(Get(apiObject)) != 0;
+        }
+
+        public static ushort GetCraftItemId(IntPtr apiObject, int index)
+        {
+            var inst = Get(apiObject);
+            return ValidSlot(index) ? ClientUi.ReadU16(inst, CraftWindow(inst), ClientUi.CRAFT_IDS + (uint)index * 2) : (ushort)0;
+        }
+
+        public static byte GetCraftItemIndex(IntPtr apiObject, int index)
+        {
+            var inst = Get(apiObject);
+            return ValidSlot(index) ? ClientUi.ReadU8(inst, CraftWindow(inst), ClientUi.CRAFT_INDEXES + (uint)index) : (byte)0;
+        }
+
+        public static byte GetCraftItemCount(IntPtr apiObject, int index)
+        {
+            var inst = Get(apiObject);
+            return ValidSlot(index) ? ClientUi.ReadU8(inst, CraftWindow(inst), ClientUi.CRAFT_COUNTS + (uint)index) : (byte)0;
+        }
+
+        public static bool SetCraftItem(IntPtr apiObject, int index, ushort itemId, byte itemIndex, byte itemCount)
+        {
+            var inst = Get(apiObject);
+            if (!ValidSlot(index) || !ClientUi.ValidItem(itemId, itemIndex, itemCount)) return false;
+            uint window = CraftWindow(inst);
+            return window != 0
+                && inst.Mem.Write(window + ClientUi.CRAFT_IDS + (uint)index * 2, BitConverter.GetBytes(itemId))
+                && inst.Mem.Write(window + ClientUi.CRAFT_INDEXES + (uint)index, new[] { itemIndex })
+                && inst.Mem.Write(window + ClientUi.CRAFT_COUNTS + (uint)index, new[] { itemCount });
+        }
+
+        public static bool IsCrafting(IntPtr apiObject)
+        {
+            var inst = Get(apiObject);
+            return inst != null && ClientUi.IsCrafting(inst);
+        }
+
+        // ---------- event dialog ("query" window; layout from client code, see docs/maps.md) ----------
+
+        private static uint DialogWindow(Instance inst)
+        {
+            return inst != null ? ClientUi.OpenWindow(inst, inst.Mem.Anchors.DialogWindow) : 0;
+        }
+
+        // The original library returned the dword at +0x34. In the client that is no id: the low word
+        // is the width of the widest line in pixels and the high word the length of the question. It is
+        // the same every time the same dialog opens, so it still works for comparing dialogs.
+        public static int GetDialogId(IntPtr apiObject)
+        {
+            var inst = Get(apiObject);
+            return (int)ClientUi.ReadU32(inst, DialogWindow(inst), ClientUi.DIALOG_ID);
+        }
+
+        public static int GetDialogOptionCount(IntPtr apiObject)
+        {
+            var inst = Get(apiObject);
+            return (int)ClientUi.ReadU32(inst, DialogWindow(inst), ClientUi.DIALOG_OPTION_COUNT);
+        }
+
+        public static ushort GetDialogIndex(IntPtr apiObject)
+        {
+            var inst = Get(apiObject);
+            return ClientUi.ReadU16(inst, DialogWindow(inst), ClientUi.DIALOG_INDEX);
+        }
+
+        // Not in the original library. Positions in the raw text of the options on screen, or null.
+        internal static int[] GetVisibleDialogOptions(IntPtr apiObject)
+        {
+            var inst = Get(apiObject);
+            return ClientUi.VisibleOptions(inst, DialogWindow(inst));
+        }
+
+        // The text buffer keeps the last dialog after it closes, hence the window check.
+        public static bool GetDialogString(IntPtr apiObject, byte[] lpBuffer, int size)
+        {
+            var inst = Get(apiObject);
+            if (lpBuffer == null || lpBuffer.Length == 0 || size <= 0 || DialogWindow(inst) == 0 || inst.Mem.Anchors.DialogText == 0) return false;
+            byte[] text = inst.Mem.Read(inst.Mem.Anchors.DialogText, ClientUi.DIALOG_TEXT_SIZE);
+            int length = text != null ? Array.IndexOf(text, (byte)0) : -1;
+            if (length <= 0) return false;
+            length = Math.Min(length, Math.Min(size, lpBuffer.Length) - 1);
+            Array.Copy(text, lpBuffer, length);
+            lpBuffer[length] = 0;
+            return true;
+        }
 
         // ---------- entity ----------
 
@@ -418,22 +503,12 @@ namespace FFXI.Memory.Engine
         // 2026-11-13 via FishWatch during real catches: 57 = fish on the hook (the whole
         // fight happens in this state for small fish), 51/52/53 = rod held left/center/right.
         //
-        // GetFishFightTime: the client runs the fishing minigame as a state machine on the
-        // player entity object (mode at E+0x170 mirrors the fishing status; per-fight time
-        // limit word at E+0x1EA is set to 0x708=1800 ticks when the fight starts). The
-        // per-fight elapsed frame counter is the global dword at Fx+0x4890A8: the state
-        // machine zeroes it at fight start (write site FFXiMain+0x88261 in the Nov-2025
-        // client) and increments it once per update tick (~30/s) while the fight runs,
-        // freezing at catch/escape. Live-verified 2026-11-13 across 10+ fights (Lik and
-        // small fish): ~30 ticks per wall-clock second, e.g. 258 ticks for an 8.6s fight.
+        // The other members read the fish record, which exists only while a fight runs: the handler of
+        // packet 0x0115 allocates it and the client frees it when the fight ends. Layout from client
+        // code, reads live-verified; see docs/maps.md ("Fish record").
         //
-        // GetFishStamina/MaxStamina/FishId1-4/FightFish/SetFishStamina: NOT IMPLEMENTED.
-        // Extensive hunt (static-image diffing, heap snapshot intersection, gauge-element
-        // table sweep, fsh0-fsh9 UI element dumps, state-machine disassembly) did not
-        // locate a client-side fish stamina or fish id field on the current client; the
-        // server-to-client fish parameter packet (0x0115) carries no item id, so fish
-        // identity is server-side until the catch message. Stamina is drawn on screen so
-        // it exists somewhere client-side, but its storage was not found.
+        // FightFish: NOT IMPLEMENTED. The original wrote 2 into a second structure whose current
+        // counterpart is not proven (candidate: the fight state at Fx+0x489078).
 
         private static uint ReadOwnEntityStatus(Instance inst)
         {
@@ -454,20 +529,43 @@ namespace FFXI.Memory.Engine
             uint st = ReadOwnEntityStatus(inst);
             return st == 57 || (st >= 51 && st <= 53);
         }
-        public static int GetFishStamina(IntPtr apiObject) { return 0; }
-        public static bool SetFishStamina(IntPtr apiObject, int stamina) { return false; }
-        public static int GetFishMaxStamina(IntPtr apiObject) { return 0; }
-        public static short GetFishFightTime(IntPtr apiObject)
+
+        public static int GetFishStamina(IntPtr apiObject)
+        {
+            return Math.Max(0, ClientUi.FishValue(Get(apiObject), ClientUi.FISH_STAMINA));
+        }
+
+        public static bool SetFishStamina(IntPtr apiObject, int stamina)
         {
             var inst = Get(apiObject);
-            if (inst == null) return 0;
-            return (short)(inst.Mem.Read32(inst.Mem.FxBase + 0x4890A8) & 0x7FFF);
+            return stamina >= 0 && stamina <= ClientUi.FishValue(inst, ClientUi.FISH_MAX_STAMINA)
+                && ClientUi.WriteFishValue(inst, ClientUi.FISH_STAMINA, stamina);
         }
-        public static bool SetFishFightTime(IntPtr apiObject, short time) { return false; }
-        public static int GetFishId1(IntPtr apiObject) { return 0; }
-        public static int GetFishId2(IntPtr apiObject) { return 0; }
-        public static int GetFishId3(IntPtr apiObject) { return 0; }
-        public static int GetFishId4(IntPtr apiObject) { return 0; }
+
+        public static int GetFishMaxStamina(IntPtr apiObject)
+        {
+            return ClientUi.FishValue(Get(apiObject), ClientUi.FISH_MAX_STAMINA);
+        }
+
+        // Time left in 1/60 s, counting down, as in the original library. (Until 2026-12-24 this
+        // returned the elapsed-tick counter at Fx+0x4890A8, which counts up.)
+        public static short GetFishFightTime(IntPtr apiObject)
+        {
+            int time = ClientUi.FishValue(Get(apiObject), ClientUi.FISH_TIME_LEFT);
+            return (short)Math.Max(0, Math.Min(time, short.MaxValue));
+        }
+
+        public static bool SetFishFightTime(IntPtr apiObject, short time)
+        {
+            return time >= 0 && ClientUi.WriteFishValue(Get(apiObject), ClientUi.FISH_TIME_LEFT, time);
+        }
+
+        // Not item ids: four parameters of the hooked fish that together identify its kind. Same
+        // fields and order as the original library.
+        public static int GetFishId1(IntPtr apiObject) { return ClientUi.FishValue(Get(apiObject), ClientUi.FISH_MOVE_FREQUENCY); }
+        public static int GetFishId2(IntPtr apiObject) { return ClientUi.FishValue(Get(apiObject), ClientUi.FISH_ARROW_DAMAGE); }
+        public static int GetFishId3(IntPtr apiObject) { return ClientUi.FishValue(Get(apiObject), ClientUi.FISH_ARROW_DELAY); }
+        public static int GetFishId4(IntPtr apiObject) { return ClientUi.FishValue(Get(apiObject), ClientUi.FISH_ARROW_REGEN); }
         public static bool FightFish(IntPtr apiObject) { return false; }
 
         // ---------- inventory (LuaCore bags) ----------
@@ -482,8 +580,7 @@ namespace FFXI.Memory.Engine
         public static int GetContainerMaxCount(IntPtr apiObject, int containerId)
         {
             var inst = Get(apiObject);
-            if (inst == null) return 0;
-            return DataSources.BagEnabled(DataSources.ReadBags(inst), containerId) ? DataSources.SLOT_COUNT : 0;
+            return inst != null ? ClientUi.BagCapacity(inst, containerId) : 0;
         }
 
         public static bool GetContainerItem(IntPtr apiObject, int containerId, int itemIndex, byte[] lpBuffer)
@@ -595,13 +692,77 @@ namespace FFXI.Memory.Engine
             return true;
         }
 
-        public static bool SetBazaarPrice(IntPtr apiObject, int price) { return false; }
-        public static uint GetSelectedItemName(IntPtr apiObject, StringBuilder lpBuffer, int nSize) { return 0; }
-        public static uint GetSelectedItemId(IntPtr apiObject) { return 0; }
-        public static uint GetSelectedItemIndex(IntPtr apiObject) { return 0; }
-        public static uint GetShopItemCount(IntPtr apiObject) { return 0; }
-        public static void SetShopItemCount(IntPtr apiObject, byte value) { }
-        public static uint GetShopItemCountMax(IntPtr apiObject) { return 0; }
+        // ---------- item windows (layouts from client code, see docs/maps.md) ----------
+
+        public static bool SetBazaarPrice(IntPtr apiObject, int price)
+        {
+            var inst = Get(apiObject);
+            uint window = inst != null ? ClientUi.OpenWindow(inst, inst.Mem.Anchors.GilWindow) : 0;
+            if (window == 0 || price < 0 || (uint)price > ClientUi.ReadU32(inst, window, ClientUi.GIL_MAX)) return false;
+            return inst.Mem.Write32(window + ClientUi.GIL_VALUE, (uint)price);
+        }
+
+        // The name comes from the embedded resources: the client builds it from its DAT files.
+        public static uint GetSelectedItemName(IntPtr apiObject, StringBuilder lpBuffer, int nSize)
+        {
+            uint id = GetSelectedItemId(apiObject);
+            if (id == 0 || lpBuffer == null || nSize <= 0) return 0;
+            string name = Resources.GetItemName(id);
+            if (name.Length > nSize) name = name.Substring(0, nSize);
+            lpBuffer.Clear();
+            lpBuffer.Append(name);
+            return (uint)name.Length;
+        }
+
+        /// <summary>Open item description window, or 0 when it is closed or describes no item.</summary>
+        private static uint ItemInfoWindow(Instance inst, out ushort itemId)
+        {
+            uint window = inst != null ? ClientUi.OpenWindow(inst, inst.Mem.Anchors.ItemInfoWindow) : 0;
+            uint record = ClientUi.ReadU32(inst, window, ClientUi.ITEMINFO_RECORD);
+            itemId = ClientUi.ReadU16(inst, record, ClientUi.ITEM_RECORD_ID);
+            return itemId != 0 ? window : 0;
+        }
+
+        public static uint GetSelectedItemId(IntPtr apiObject)
+        {
+            ushort itemId;
+            ItemInfoWindow(Get(apiObject), out itemId);
+            return itemId;
+        }
+
+        public static uint GetSelectedItemIndex(IntPtr apiObject)
+        {
+            var inst = Get(apiObject);
+            ushort itemId;
+            return ClientUi.ReadU8(inst, ItemInfoWindow(inst, out itemId), ClientUi.ITEMINFO_INDEX);
+        }
+
+        private static uint QuantityWindow(Instance inst)
+        {
+            return inst != null ? ClientUi.OpenWindow(inst, inst.Mem.Anchors.QuantityWindow) : 0;
+        }
+
+        public static uint GetShopItemCount(IntPtr apiObject)
+        {
+            var inst = Get(apiObject);
+            return ClientUi.ReadU8(inst, QuantityWindow(inst), ClientUi.QUANTITY_CURRENT);
+        }
+
+        // Same limits as the client's own handler: 1..max.
+        public static void SetShopItemCount(IntPtr apiObject, byte value)
+        {
+            var inst = Get(apiObject);
+            uint window = QuantityWindow(inst);
+            byte max = ClientUi.ReadU8(inst, window, ClientUi.QUANTITY_MAX);
+            if (max == 0) return;
+            inst.Mem.Write(window + ClientUi.QUANTITY_CURRENT, new[] { Math.Max((byte)1, Math.Min(value, max)) });
+        }
+
+        public static uint GetShopItemCountMax(IntPtr apiObject)
+        {
+            var inst = Get(apiObject);
+            return ClientUi.ReadU8(inst, QuantityWindow(inst), ClientUi.QUANTITY_MAX);
+        }
 
         // ---------- menu (live-verified 2026-11-12: static ptr -> per-open menu object) ----------
 
@@ -814,17 +975,11 @@ namespace FFXI.Memory.Engine
 
         public static bool HasAbility(IntPtr apiObject, uint id)
         {
-            // The LuaCore known-ability mask is indexed by the raw ability id
-            // (live-verified 2026-11-14 against windower.ffxi.get_abilities():
-            // Soul Voice 25, Nightingale 163, Troubadour 164, Pianissimo 229,
-            // Marcato 284, Clarion Call 332). Resource IAbility.ID carries the
-            // native convention abilityId + 512 (Nightingale = 675), which is
-            // what legacy callers pass — map it back. Player JA ids are all
-            // < 512 (ids 512+ in the resources are pet commands).
-            var inst = Get(apiObject);
-            if (inst == null) return false;
-            uint bit = id >= 512 ? id - 512 : id;
-            return DataSources.BitTest(DataSources.ReadMask(inst, 0x337BC, 0x200), bit);
+            // Takes both conventions: the plain job ability id used by Windower (Nightingale = 163,
+            // live-verified 2026-11-14) and the native id from the resources (163 + 512 = 675).
+            // The original library read ids below 512 as weapon skills; use HasWeaponSkill for those.
+            uint nativeId = id < DataSources.MASK_JOB_ABILITIES ? id + DataSources.MASK_JOB_ABILITIES : id;
+            return DataSources.HasNativeAbility(Get(apiObject), nativeId);
         }
 
         public static bool HasSpell(IntPtr apiObject, uint id)
@@ -837,31 +992,32 @@ namespace FFXI.Memory.Engine
             return inst != null && DataSources.BitTest(DataSources.ReadMask(inst, 0x3335C, 0x80), id);
         }
 
+        /// <summary>
+        /// Tests a command of one kind, given its native id or its number within that kind (0..511).
+        /// Ids that belong to another kind are never reported as known.
+        /// </summary>
+        private static bool HasCommand(IntPtr apiObject, uint id, uint firstNativeId)
+        {
+            uint number = id >= firstNativeId ? id - firstNativeId : id;
+            return number < DataSources.MASK_KIND_SIZE
+                && DataSources.HasNativeAbility(Get(apiObject), firstNativeId + number);
+        }
+
         public static bool HasTrait(IntPtr apiObject, uint id)
         {
-            // TODO: trait source unverified — this tests the ability mask, which is
-            // almost certainly wrong for traits. Left as-is until a real consumer
-            // needs it; do not trust the result.
-            var inst = Get(apiObject);
-            return inst != null && DataSources.BitTest(DataSources.ReadMask(inst, 0x337BC, 0x200), id);
+            return HasCommand(apiObject, id, DataSources.MASK_TRAITS);
         }
 
         public static bool HasPetCommand(IntPtr apiObject, uint id)
         {
-            // TODO: pet-command region of the mask not yet mapped; the id offset
-            // is unverified. Do not trust the result.
-            var inst = Get(apiObject);
-            return inst != null && DataSources.BitTest(DataSources.ReadMask(inst, 0x337BC, 0x200), id);
+            return HasCommand(apiObject, id, DataSources.MASK_PET_COMMANDS);
         }
 
+        // Before 2026-12-24 this tested 1024 + id from the start of the job abilities, which is the
+        // trait section, so it reported traits as weapon skills.
         public static bool HasWeaponSkill(IntPtr apiObject, uint id)
         {
-            // Weapon-skill unlock bits live at 1024 + wsId in the same mask
-            // (live-verified 2026-11-14: bits 1024+{7,18,22,52,57,67,99,107,123,129}
-            // matched the character's unlocked WS list; unlocks are account-wide,
-            // like spells).
-            var inst = Get(apiObject);
-            return inst != null && DataSources.BitTest(DataSources.ReadMask(inst, 0x337BC, 0x200), 1024 + id);
+            return HasCommand(apiObject, id, 0);
         }
 
         public static bool GetJobPoints(IntPtr apiObject, int jobId, byte[] buffer)
@@ -1061,13 +1217,47 @@ namespace FFXI.Memory.Engine
         // assembly — FFXI.Memory only reads memory and calls game functions, it never
         // patches game code.
 
-        // ---------- trade menu (inert) ----------
+        // ---------- trade menu ("handover" window; layout from client code, see docs/maps.md) ----------
+        // NPC trades only. Trades between players use a different window.
 
-        public static bool IsTradeMenuOpen(IntPtr apiObject) { return false; }
-        public static ushort GetTradeItemId(IntPtr apiObject, int index) { return 0; }
-        public static byte GetTradeItemIndex(IntPtr apiObject, int index) { return 0; }
-        public static byte GetTradeItemCount(IntPtr apiObject, int index) { return 0; }
-        public static bool SetTradeItem(IntPtr apiObject, int index, ushort itemId, byte itemIndex, byte itemCount) { return false; }
+        private static uint TradeSlot(Instance inst, int index)
+        {
+            uint window = inst != null && ValidSlot(index)
+                ? ClientUi.OpenWindow(inst, inst.Mem.Anchors.TradeWindow) : 0;
+            return window != 0 ? window + ClientUi.TRADE_ITEMS + (uint)index * 4 : 0;
+        }
+
+        public static bool IsTradeMenuOpen(IntPtr apiObject)
+        {
+            return TradeSlot(Get(apiObject), 0) != 0;
+        }
+
+        public static ushort GetTradeItemId(IntPtr apiObject, int index)
+        {
+            var inst = Get(apiObject);
+            return ClientUi.ReadU16(inst, TradeSlot(inst, index), 0);
+        }
+
+        public static byte GetTradeItemIndex(IntPtr apiObject, int index)
+        {
+            var inst = Get(apiObject);
+            return ClientUi.ReadU8(inst, TradeSlot(inst, index), 2);
+        }
+
+        public static byte GetTradeItemCount(IntPtr apiObject, int index)
+        {
+            var inst = Get(apiObject);
+            return ClientUi.ReadU8(inst, TradeSlot(inst, index), 3);
+        }
+
+        public static bool SetTradeItem(IntPtr apiObject, int index, ushort itemId, byte itemIndex, byte itemCount)
+        {
+            var inst = Get(apiObject);
+            if (!ClientUi.ValidItem(itemId, itemIndex, itemCount)) return false;
+            uint slot = TradeSlot(inst, index);
+            return slot != 0
+                && inst.Mem.Write(slot, new[] { (byte)itemId, (byte)(itemId >> 8), itemIndex, itemCount });
+        }
 
         // ---------- weather (via LuaCore zone/weather struct S = *(ctx+0x40)) ----------
 
