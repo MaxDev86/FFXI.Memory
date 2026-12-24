@@ -838,7 +838,7 @@ namespace FFXI.Memory
         }
 
         /// <summary>
-        /// Reads the fourth parameter of the hooked fish (stamina regained per missed arrow). Not an item id. 0 outside a fight.
+        /// Reads the fourth parameter of the hooked fish (stamina regained for pressing the wrong direction). Not an item id. 0 outside a fight.
         /// </summary>
         /// <param name="apiObject">The opaque instance handle.</param>
         /// <returns>The fourth fish id.</returns>

@@ -569,7 +569,7 @@ Fx+0x9FD46).
 | +0x10 | regeneration (packet value - 128) | |
 | +0x14 | movement frequency (packet value x 20) | Id1 |
 | +0x18 | stamina lost per correct arrow | Id2 |
-| +0x1C | stamina regained per missed arrow | Id4 |
+| +0x1C | stamina regained for pressing the wrong direction | Id4 |
 | +0x20 | time left in 1/60 s (packet seconds x 60), counting down | FightTime |
 | +0x24 | time-out already reported | |
 | +0x28, +0x2C | angler's sense flags | |
@@ -580,9 +580,12 @@ Fx+0x9FD46).
   catch.
 - `FightTime` now returns the time left, as the original did. It used to return the elapsed ticks.
 - LIVE: eleven fights logged with `SmokeTest windows`. In the nine fights with parameters 280,1440,3,540 each
-  correct arrow took 1440 or exactly twice that, and a missed arrow gave back 540 (less when that would pass
-  the maximum), on top of the steady drain. The parameters never changed during a fight, and everything
-  returned to 0 afterwards. In one fight stamina rose three times by about 127; cause unknown.
+  correct arrow took 1440 or exactly twice that, and a wrong direction gave back 540 or a quarter of it (135),
+  never past the maximum, on top of the steady drain. The parameters never changed during a fight, and everything
+  returned to 0 afterwards.
+- Client code (Fx+0x89850): while an arrow shows, the right direction takes +0x18 and the wrong one adds +0x1C.
+  When the flag at *(Fx+0x489094)+4 is set, the right one takes double and the wrong one adds only a quarter.
+  Holding a direction while no arrow shows also adds stamina. Letting an arrow expire adds nothing.
 - The starting stamina varies between fights with equal parameters (8448..8976), so it does not identify a fish.
 - The timer ran about 3% faster than real time (seven to thirteen seconds measured per fight), so treat it as
   game ticks.

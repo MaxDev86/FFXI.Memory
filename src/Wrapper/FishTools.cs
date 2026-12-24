@@ -100,7 +100,7 @@ namespace FFXI.Memory
             }
 
             /// <summary>
-            /// Gets the fourth identifying parameter of the hooked fish (stamina regained per missed arrow). Not an item id.
+            /// Gets the fourth identifying parameter of the hooked fish (stamina regained for pressing the wrong direction). Not an item id.
             /// </summary>
             public int Id4
             {
