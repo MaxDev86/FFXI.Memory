@@ -21,7 +21,8 @@ patches. All detour/patching code lives in FFXI.Hooks.
 - Behaviour change: `GetContainerCount` no longer counts the placeholder in slot 0, so it matches the number
   shown in game. Callers must not use it as a loop limit: items can be in any slot up to 80.
 - `DialogInfo` no longer throws on text without options. Options are split with the client's own rules, so a
-  0x07 inside a two-byte character or control sequence no longer creates an extra option.
+  0x07 inside a two-byte character or control sequence no longer creates an extra option, and control
+  sequences no longer leave stray characters in the question or options.
 - New `DialogTools.GetVisibleOptions()`: the options as shown on screen. The game can hide options, so
   `DialogIndex` does not always match `DialogInfo.Options` (seen live with a Survival Guide).
 - Read-only SmokeTest probes `known`, `bags` and `windows`, and `write-*` for the open window.

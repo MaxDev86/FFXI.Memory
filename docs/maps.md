@@ -488,7 +488,10 @@ Raw text: static buffer **Fx+0x48A2B8**, zero-terminated. Format: question, 0x07
 separated by 0x07, with control codes inside. `Engine.DialogText` splits it with the client's own rules:
 - A byte >= 0x80 is taken together with the byte after it. 0x7F starts a sequence of 2 bytes, or 3 when the
   second byte is 34, 35, 36, 80, 84, 86, 8C or 92 (hex), or 4 when it is 38. A 0x07 or 0x0B inside is not a separator.
-- 0x1E and 0x1F are **not** special here, unlike in chat lines: a 0x07 after them does start a new option.
+- 0x7F sequences are skipped completely: nothing of them reaches the screen.
+- 0x1E and 0x1F are **not** special while splitting, unlike in chat lines: a 0x07 after them does start a new option.
+  The drawing step (Fx+0x129980, for the question and each option) then takes them and the next byte as a colour
+  change, which shows no character.
 - Empty options are numbered too.
 - Provenance: jump tables at Fx+0xB2838 and Fx+0xB28CC, byte tables at Fx+0xB284C and Fx+0xB28D8. The same in the
   unpacked client and a saved memory image. Checked offline only.
