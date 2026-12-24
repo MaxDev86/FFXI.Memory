@@ -553,7 +553,7 @@ Fight elapsed timer (FishTools.FightTime until 2026-12-24, not used any more):
 - dword at **Fx+0x4890A8**: zeroed at fight start, +1 per update tick (~30/s),
   frozen at catch/escape. Verified: 258 ticks = 8.6s fight; 532 ticks = 17.7s.
 
-### Fish record (from client code, 2026-12-24; NOT yet live-verified)
+### Fish record (reads LIVE-VERIFIED 2026-12-24; writes not tested)
 
 **F = *(Fx+0x489098)**, a 0x38-byte heap record. The pointer is 0 outside a fight. The handler of incoming
 packet 0x0115 (Fx+0x9FD30) allocates and fills the record; the client frees it when the fight ends, so the
@@ -579,6 +579,13 @@ Fx+0x9FD46).
   packet's parameters, which together identify the kind of fish. The item id itself is not sent before the
   catch.
 - `FightTime` now returns the time left, as the original did. It used to return the elapsed ticks.
+- LIVE: eleven fights logged with `SmokeTest windows`. In the nine fights with parameters 280,1440,3,540 each
+  correct arrow took 1440 or exactly twice that, and a missed arrow gave back 540 (less when that would pass
+  the maximum), on top of the steady drain. The parameters never changed during a fight, and everything
+  returned to 0 afterwards. In one fight stamina rose three times by about 127; cause unknown.
+- The starting stamina varies between fights with equal parameters (8448..8976), so it does not identify a fish.
+- The timer ran about 3% faster than real time (seven to thirteen seconds measured per fight), so treat it as
+  game ticks.
 - Reads are rejected unless 0 < maximum <= 0xFFFF and the other values are in range.
 - The 2026-11-13 search concluded this record did not exist. It missed it because the record lives only
   during a fight.

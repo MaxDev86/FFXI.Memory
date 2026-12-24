@@ -3,7 +3,7 @@
 Planned work, roughly in priority order. Move entries to CHANGELOG.md when done.
 
 ## Open issues
-- Finish the open entries in docs/live-checks.md (mainly fishing), then replace the remaining
+- Finish the open entries in docs/live-checks.md, then replace the remaining
   "Not yet live-verified" notes in the XML docs and docs/maps.md with the result.
 - Instanced content: wrapper back-pointer (entity +A0) reads 0 for every entity
   in the wave battlefield, so wrapper-based targeting is fully passive there.

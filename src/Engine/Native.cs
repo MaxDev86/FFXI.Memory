@@ -505,7 +505,7 @@ namespace FFXI.Memory.Engine
         //
         // The other members read the fish record, which exists only while a fight runs: the handler of
         // packet 0x0115 allocates it and the client frees it when the fight ends. Layout from client
-        // code, not yet checked in game; see docs/maps.md ("Fish record").
+        // code, reads live-verified; see docs/maps.md ("Fish record").
         //
         // FightFish: NOT IMPLEMENTED. The original wrote 2 into a second structure whose current
         // counterpart is not proven (candidate: the fight state at Fx+0x489078).

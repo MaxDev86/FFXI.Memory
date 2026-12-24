@@ -756,7 +756,7 @@ namespace FFXI.Memory
         }
 
         /// <summary>
-        /// Reads the stamina left of the hooked fish. 0 outside a fight. Not yet live-verified.
+        /// Reads the stamina left of the hooked fish. 0 outside a fight.
         /// </summary>
         /// <param name="apiObject">The opaque instance handle.</param>
         /// <returns>The fish stamina value.</returns>
@@ -777,7 +777,7 @@ namespace FFXI.Memory
         }
 
         /// <summary>
-        /// Reads the starting stamina of the hooked fish. 0 outside a fight. Not yet live-verified.
+        /// Reads the starting stamina of the hooked fish. 0 outside a fight.
         /// </summary>
         /// <param name="apiObject">The opaque instance handle.</param>
         /// <returns>The fish maximum stamina value.</returns>
@@ -787,7 +787,7 @@ namespace FFXI.Memory
         }
 
         /// <summary>
-        /// Reads the time left in the fight, in 1/60 s, counting down. 0 outside a fight. Not yet live-verified.
+        /// Reads the time left in the fight, in 1/60 s, counting down. 0 outside a fight.
         /// </summary>
         /// <param name="apiObject">The opaque instance handle.</param>
         /// <returns>The fish fight time value.</returns>
@@ -808,7 +808,7 @@ namespace FFXI.Memory
         }
 
         /// <summary>
-        /// Reads the first parameter of the hooked fish (movement frequency). Not an item id. 0 outside a fight. Not yet live-verified.
+        /// Reads the first parameter of the hooked fish (movement frequency). Not an item id. 0 outside a fight.
         /// </summary>
         /// <param name="apiObject">The opaque instance handle.</param>
         /// <returns>The first fish id.</returns>
@@ -818,7 +818,7 @@ namespace FFXI.Memory
         }
 
         /// <summary>
-        /// Reads the second parameter of the hooked fish (damage per correct arrow). Not an item id. 0 outside a fight. Not yet live-verified.
+        /// Reads the second parameter of the hooked fish (damage per correct arrow). Not an item id. 0 outside a fight.
         /// </summary>
         /// <param name="apiObject">The opaque instance handle.</param>
         /// <returns>The second fish id.</returns>
@@ -828,7 +828,7 @@ namespace FFXI.Memory
         }
 
         /// <summary>
-        /// Reads the third parameter of the hooked fish (arrow delay). Not an item id. 0 outside a fight. Not yet live-verified.
+        /// Reads the third parameter of the hooked fish (arrow delay). Not an item id. 0 outside a fight.
         /// </summary>
         /// <param name="apiObject">The opaque instance handle.</param>
         /// <returns>The third fish id.</returns>
@@ -838,7 +838,7 @@ namespace FFXI.Memory
         }
 
         /// <summary>
-        /// Reads the fourth parameter of the hooked fish (stamina regained per missed arrow). Not an item id. 0 outside a fight. Not yet live-verified.
+        /// Reads the fourth parameter of the hooked fish (stamina regained per missed arrow). Not an item id. 0 outside a fight.
         /// </summary>
         /// <param name="apiObject">The opaque instance handle.</param>
         /// <returns>The fourth fish id.</returns>

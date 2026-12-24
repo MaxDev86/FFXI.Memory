@@ -20,13 +20,10 @@ Each run overwrites `SmokeTest.log` next to the executable. Copy it if a check f
 ## 1. Reading (nothing is written to the game)
 
 Passed on 2026-12-24 (BRD with NIN sub): weapon skills, abilities and traits including a weapon swap, bag
-sizes, dialogs including a hidden option, NPC trade (one slot), synthesis, item description and quantity. Still open:
+sizes and item counts, dialogs including a hidden option, NPC trade (one slot), synthesis, item description,
+quantity and fishing (eleven fights). Still open:
 
-- [ ] Run `bags`: the count now equals the number shown in game (it was one too high until 2026-12-24).
 - [ ] With a pet out (BST, SMN, DRG or PUP), `known` lists the pet commands.
-- [ ] **Fish**: run `windows` and hook a fish. Stamina falls with correct arrows, the time left counts down in
-      real seconds, and everything returns to `-` after the catch. Two fish of the same kind give the same
-      four parameters.
 
 ## 2. Writing
 
