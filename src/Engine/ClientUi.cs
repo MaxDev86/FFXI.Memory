@@ -169,9 +169,9 @@ namespace FFXI.Memory.Engine
 
         public static bool WriteFishValue(Instance inst, int offset, int value)
         {
-            uint address;
-            return ReadFish(inst, out address) != null
-                && inst.Mem.Write(address + (uint)offset, BitConverter.GetBytes(value));
+            // The client can free the record between an external read and write.
+            // Refuse writes until the record's lifetime can be protected.
+            return false;
         }
     }
 }
