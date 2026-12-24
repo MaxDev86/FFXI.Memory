@@ -77,6 +77,11 @@ class SmokeTest
         bool ok;
         if (kind == "write-quantity" && v.Length == 1)
         {
+            if (v[0] < 1 || (uint)v[0] > a.Inventory.ShopItemCountMax)
+            {
+                L("write: quantity out of range or window closed");
+                return 2;
+            }
             a.Inventory.ShopItemCountMax = (byte)v[0]; // sets the current amount, as in the original API
             ok = a.Inventory.ShopItemCount == v[0];
         }
