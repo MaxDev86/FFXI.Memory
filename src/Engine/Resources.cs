@@ -231,6 +231,15 @@ namespace FFXI.Memory.Engine
                 ? Image(it, typeof(EliteAPI.IItem)) : Zeroed(typeof(EliteAPI.IItem));
         }
 
+        /// <summary>English item name, or an empty string when the item is not in the resources.</summary>
+        public static string GetItemName(uint id)
+        {
+            EnsureLoaded();
+            EliteAPI.IItem it;
+            return _itemsById != null && _itemsById.TryGetValue(id, out it) && it.Name != null && it.Name.Length > 0
+                ? it.Name[0] ?? string.Empty : string.Empty;
+        }
+
         public static IntPtr GetItemByName(string name, int languageId)
         {
             EnsureLoaded();

@@ -37,7 +37,7 @@ namespace FFXI.Memory.Engine
         // signature scan (GameMemory.LuaCtxRva) so Windower rebuilds of LuaCore.dll
         // don't break every LuaCore-backed read. This constant is the fallback.
         public const uint LUACORE_CTX = 0x1CB710;   // dword at LuaBase+RVA -> ctx
-        // ctx+0x04 obj (spell mask +0x3335C 0x80B, ability mask +0x337BC 0x200B)
+        // ctx+0x04 obj (spell mask +0x3335C 0x80B, ability mask +0x3377C 0x100B)
         // ctx+0x3C player struct ptr (valid iff byte[*(ctx+0x40)] != 0)
         // ctx+0x50 bag base (18 bags stride 0xCA8, 81 slots x 0x28, enabled byte at +0x19540+b)
         // ctx+0x230 recast times (32 x dword), ctx+0x234 recast ids (32 x 8, id byte at +0)

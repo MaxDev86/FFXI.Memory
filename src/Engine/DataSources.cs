@@ -182,7 +182,26 @@ namespace FFXI.Memory.Engine
         // ---------- LuaCore-backed readers ----------
         public static uint Ctx(Instance inst) { return inst.Ctx; }
 
-        /// <summary>spell mask 0x80 bytes at obj+0x3335C / ability mask 0x200 bytes at obj+0x337BC, obj=*(ctx+4)</summary>
+        /// <summary>
+        /// Known-ability mask: the payload of the client's 0x00AC packet, 0x100 bytes at obj+0x3377C
+        /// (the 4-byte packet header is at +0x33778). Bits are the client's native command ids; each
+        /// kind has 512: weapon skills from 0, job abilities from 512, pet commands from 1024, traits
+        /// from 1536.
+        /// </summary>
+        public const uint ABILITY_MASK = 0x3377C;
+        public const int ABILITY_MASK_SIZE = 0x100;
+        public const uint MASK_JOB_ABILITIES = 512;
+        public const uint MASK_PET_COMMANDS = 1024;
+        public const uint MASK_TRAITS = 1536;
+        public const uint MASK_KIND_SIZE = 512;
+
+        /// <summary>Tests one native command id in the known-ability mask.</summary>
+        public static bool HasNativeAbility(Instance inst, uint nativeId)
+        {
+            return inst != null && BitTest(ReadMask(inst, ABILITY_MASK, ABILITY_MASK_SIZE), nativeId);
+        }
+
+        /// <summary>spell mask 0x80 bytes at obj+0x3335C / ability mask at obj+ABILITY_MASK, obj=*(ctx+4)</summary>
         public static byte[] ReadMask(Instance inst, uint objOff, int size)
         {
             uint ctx = inst.Ctx;
@@ -260,7 +279,7 @@ namespace FFXI.Memory.Engine
         {
             if (!BagEnabled(bags, bag)) return 0;
             int n = 0;
-            for (int s = 0; s < SLOT_COUNT; s++)
+            for (int s = 1; s < SLOT_COUNT; s++) // slot 0 only holds a placeholder
             {
                 int so = bag * BAG_STRIDE + s * SLOT_STRIDE;
                 if (so + 2 > bags.Length) break;

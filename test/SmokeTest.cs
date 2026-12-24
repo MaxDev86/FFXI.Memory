@@ -1,5 +1,6 @@
 // Smoke test for the managed FFXI.Memory rewrite.
 // Usage: SmokeTest.exe <pid>   (needs admin; writes SmokeTest.log next to the exe)
+//        SmokeTest.exe <pid> known | bags | windows[=seconds] | write-...   see docs/live-checks.md
 //        SmokeTest.exe <pid> buffscan=<id1>[,<id2>]   locate live buff array (standalone scanner)
 using System;
 using System.Collections.Generic;
@@ -24,6 +25,69 @@ class SmokeTest
     {
         const double twoPi = Math.PI * 2.0;
         return a - twoPi * Math.Round(a / twoPi);
+    }
+
+    /// <summary>Prints the names of all commands of one kind that the library reports as available.</summary>
+    static void ListKnown(EliteAPI a, string label, uint firstNativeId, Func<uint, bool> has)
+    {
+        var names = new List<string>();
+        for (uint n = 0; n < 512; n++)
+        {
+            if (!has(firstNativeId + n)) continue;
+            EliteAPI.IAbility res = a.Resources.GetAbility(firstNativeId + n);
+            string name = res != null && res.Name != null && res.Name.Length > 0 ? res.Name[0] : null;
+            names.Add(n + (string.IsNullOrEmpty(name) ? "" : " " + name));
+        }
+        L(label + " (" + names.Count + "): " + string.Join(", ", names));
+    }
+
+    /// <summary>One line per window or minigame, "-" when it is not open.</summary>
+    static Dictionary<string, string> DescribeWindows(EliteAPI a)
+    {
+        var o = new Dictionary<string, string>();
+        EliteAPI.DialogInfo dialog = a.Dialog.GetDialog();
+        o["dialog"] = dialog.RawDialog.Length == 0 ? "-" : string.Format("id={0:X8} index={1} options on screen={2} question='{3}' options in text=[{4}] visible=[{5}]",
+            a.Dialog.DialogId, a.Dialog.DialogIndex, a.Dialog.DialogOptionCount, dialog.Question, string.Join(" | ", dialog.Options),
+            string.Join(" | ", a.Dialog.GetVisibleOptions()));
+        var items = new List<string>();
+        for (int i = 0; i < 8; i++)
+        {
+            EliteAPI.TradeItem t = a.TradeMenu.GetTradeItem(i);
+            items.Add(t.ItemId + "@" + t.ItemIndex + "x" + t.ItemCount);
+        }
+        o["trade"] = a.TradeMenu.IsTradeMenuOpen ? string.Join(" ", items) : "-";
+        items.Clear();
+        foreach (EliteAPI.CraftItem c in a.CraftMenu.GetCraftItems()) items.Add(c.ItemId + "@" + c.Index + "x" + c.Count);
+        o["synthesis"] = a.CraftMenu.IsCraftMenuOpen ? string.Join(" ", items) : "-";
+        o["crafting"] = a.CraftMenu.IsCrafting.ToString();
+        o["item"] = a.Inventory.SelectedItemId == 0 ? "-" : string.Format("id={0} bag index={1} name='{2}'",
+            a.Inventory.SelectedItemId, a.Inventory.SelectedItemIndex, a.Inventory.SelectedItemName);
+        o["quantity"] = a.Inventory.ShopItemCountMax == 0 ? "-" : a.Inventory.ShopItemCount + " of " + a.Inventory.ShopItemCountMax;
+        o["fish"] = a.Fish.MaxStamina == 0 ? "-" : string.Format("stamina={0}/{1} time left={2}s parameters={3},{4},{5},{6}",
+            a.Fish.Stamina, a.Fish.MaxStamina, a.Fish.FightTime / 60, a.Fish.Id1, a.Fish.Id2, a.Fish.Id3, a.Fish.Id4);
+        return o;
+    }
+
+    static int WriteWindow(EliteAPI a, string arg)
+    {
+        int eq = arg.IndexOf('=');
+        if (eq < 0) { L("write: value missing"); return 1; }
+        string kind = arg.Substring(0, eq).ToLowerInvariant();
+        int[] v = Array.ConvertAll(arg.Substring(eq + 1).Split(','), int.Parse);
+        bool ok;
+        if (kind == "write-quantity" && v.Length == 1)
+        {
+            a.Inventory.ShopItemCountMax = (byte)v[0]; // sets the current amount, as in the original API
+            ok = a.Inventory.ShopItemCount == v[0];
+        }
+        else if (kind == "write-price" && v.Length == 1) ok = a.Inventory.SetBazaarPrice(v[0]);
+        else if (kind == "write-trade" && v.Length == 4)
+            ok = a.TradeMenu.SetTradeItem(v[0], new EliteAPI.TradeItem { ItemId = (ushort)v[1], ItemIndex = (byte)v[2], ItemCount = (byte)v[3] });
+        else if (kind == "write-craft" && v.Length == 4)
+            ok = a.CraftMenu.SetCraftItem(v[0], (ushort)v[1], (byte)v[2], (byte)v[3]);
+        else { L("write: unknown value '" + arg + "'"); return 1; }
+        L(arg + " -> " + (ok ? "written" : "refused (window closed or value out of range)"));
+        return ok ? 0 : 2;
     }
 
     static int Main(string[] args)
@@ -414,6 +478,80 @@ class SmokeTest
                 return 0;
             }
             catch (Exception e) { L("party probe failed: " + e); return 2; }
+        }
+        if (args.Length >= 2 && args[1].Equals("known", StringComparison.OrdinalIgnoreCase))
+        {
+            // known: lists every weapon skill, ability, pet command and trait the library reports.
+            // Read-only. Compare with the in-game Abilities menu and the Status > Job Traits list.
+            try
+            {
+                using (var kApi = new EliteAPI(pid))
+                {
+                    ListKnown(kApi, "weapon skills", 0, kApi.Player.HasWeaponSkill);
+                    ListKnown(kApi, "job abilities", 512, kApi.Player.HasAbility);
+                    ListKnown(kApi, "pet commands", 1024, kApi.Player.HasPetCommand);
+                    ListKnown(kApi, "traits", 1536, kApi.Player.HasTrait);
+                }
+                return 0;
+            }
+            catch (Exception e) { L("known failed: " + e); return 2; }
+        }
+        if (args.Length >= 2 && args[1].Equals("bags", StringComparison.OrdinalIgnoreCase))
+        {
+            // bags: reported count and capacity of every bag. Read-only.
+            try
+            {
+                using (var bApi = new EliteAPI(pid))
+                {
+                    for (int b = 0; b < 18; b++)
+                        L(string.Format("bag {0,2}: count={1,2} capacity={2}",
+                            b, bApi.Inventory.GetContainerCount(b), bApi.Inventory.GetContainerMaxCount(b)));
+                }
+                return 0;
+            }
+            catch (Exception e) { L("bags failed: " + e); return 2; }
+        }
+        if (args.Length >= 2 && (args[1].Equals("windows", StringComparison.OrdinalIgnoreCase)
+            || args[1].StartsWith("windows=", StringComparison.OrdinalIgnoreCase)))
+        {
+            // windows[=seconds]: prints dialog, trade, synthesis, item, quantity and fish values
+            // whenever they change. Read-only.
+            int eq = args[1].IndexOf('=');
+            int seconds = eq >= 0 ? int.Parse(args[1].Substring(eq + 1)) : 120;
+            try
+            {
+                using (var wApi = new EliteAPI(pid))
+                {
+                    L("windows: watching for " + seconds + "s");
+                    var last = new Dictionary<string, string>();
+                    var clock = Stopwatch.StartNew();
+                    while (clock.Elapsed.TotalSeconds < seconds)
+                    {
+                        foreach (KeyValuePair<string, string> line in DescribeWindows(wApi))
+                        {
+                            string old;
+                            if (last.TryGetValue(line.Key, out old) && old == line.Value) continue;
+                            last[line.Key] = line.Value;
+                            L(string.Format("{0,7:0.0}s {1,-9} {2}", clock.Elapsed.TotalSeconds, line.Key, line.Value));
+                        }
+                        System.Threading.Thread.Sleep(100);
+                    }
+                }
+                return 0;
+            }
+            catch (Exception e) { L("windows failed: " + e); return 2; }
+        }
+        if (args.Length >= 2 && args[1].StartsWith("write-", StringComparison.OrdinalIgnoreCase))
+        {
+            // Writes one value into the matching open window. Nothing is confirmed or sent; that
+            // still takes a key press in game.
+            //   write-quantity=N | write-price=N | write-trade=slot,itemId,bagIndex,count
+            //   write-craft=slot,itemId,bagIndex,count
+            try
+            {
+                using (var sApi = new EliteAPI(pid)) return WriteWindow(sApi, args[1]);
+            }
+            catch (Exception e) { L("write failed: " + e); return 2; }
         }
         string follow = null;
         if (args.Length >= 2 && args[1].StartsWith("follow=", StringComparison.OrdinalIgnoreCase))
@@ -1364,7 +1502,7 @@ static class MaskDump
             if (obj == 0) { Console.WriteLine("obj null — not logged in?"); return 4; }
 
             byte[] spells = Read(obj + 0x3335C, 0x80);
-            byte[] abilities = Read(obj + 0x337BC, 0x200);
+            byte[] abilities = Read(obj + 0x3377C, 0x100); // weapon skills 0+, job abilities 512+, pet commands 1024+, traits 1536+
             Console.WriteLine("spell mask {0} bytes, ability mask {1} bytes",
                 spells == null ? -1 : spells.Length, abilities == null ? -1 : abilities.Length);
 
@@ -1377,10 +1515,10 @@ static class MaskDump
             }
             if (abilities != null)
             {
-                Console.WriteLine("known ABILITY ids:" + SetBits(abilities));
-                // Soul Voice=25, Nightingale=163, Troubadour=164, Pianissimo=229,
-                // Marcato=284, Clarion Call=332
-                Console.WriteLine(Probe(abilities, "ability probes", 25, 163, 164, 229, 284, 332));
+                Console.WriteLine("known native command ids:" + SetBits(abilities));
+                // Job abilities, number + 512: Soul Voice=25, Nightingale=163, Troubadour=164,
+                // Pianissimo=229, Marcato=284, Clarion Call=332
+                Console.WriteLine(Probe(abilities, "ability probes", 537, 675, 676, 741, 796, 844));
             }
 
             uint times = Read32(ctx + 0x230);

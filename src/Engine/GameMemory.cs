@@ -96,15 +96,23 @@ namespace FFXI.Memory.Engine
         /// </summary>
         public readonly uint FirstPersonFlag;
 
+        /// <summary>Size of the loaded FFXiMain.dll image, for range checks on pointers read from it.</summary>
+        public readonly uint FxSize;
+
+        /// <summary>Window, inventory, fish and dialog addresses resolved at attach.</summary>
+        public readonly ClientAnchors Anchors;
+
         private GameMemory(int pid, IntPtr h, uint fx, uint lua, uint luaCtxRva,
             uint setTargetFn, uint targetObjGlobal, uint wrapListHead, uint pickerFn, uint dispatcherRetAddr,
-            uint buffBlock, uint buffReadyFlags, uint firstPersonFlag)
+            uint buffBlock, uint buffReadyFlags, uint firstPersonFlag, uint fxSize, ClientAnchors anchors)
         {
             Pid = pid; Handle = h; FxBase = fx; LuaBase = lua; LuaCtxRva = luaCtxRva;
             SetTargetFn = setTargetFn; TargetObjGlobal = targetObjGlobal; WrapListHead = wrapListHead;
             PickerFn = pickerFn; DispatcherRetAddr = dispatcherRetAddr;
             BuffBlock = buffBlock; BuffReadyFlags = buffReadyFlags;
             FirstPersonFlag = firstPersonFlag;
+            FxSize = fxSize;
+            Anchors = anchors ?? new ClientAnchors();
         }
 
         /// <summary>Win32 error from the last failed Attach; 0 on success, -1 when FFXiMain.dll was not found.</summary>
@@ -151,7 +159,8 @@ namespace FFXI.Memory.Engine
             ResolveBuffBlock(h, fx, fxSize, out uint buffBlock, out uint buffReadyFlags);
 
             return new GameMemory(pid, h, fx, lua, luaCtxRva, setTargetFn, targetObjGlobal, wrapListHead, pickerFn, dispatcherRetAddr,
-                buffBlock, buffReadyFlags, FindFirstPersonFlag(h, fx, fxSize));
+                buffBlock, buffReadyFlags, FindFirstPersonFlag(h, fx, fxSize),
+                fxSize, ClientAnchors.Resolve(h, fx, fxSize));
         }
 
         // mov ebx, [ctxGlobal]; mov eax, [ebx+0x40]; cmp byte ptr [eax], 0
@@ -350,7 +359,7 @@ namespace FFXI.Memory.Engine
             }
         }
 
-        private static byte[] ReadRaw(IntPtr h, uint addr, int size)
+        internal static byte[] ReadRaw(IntPtr h, uint addr, int size)
         {
             byte[] b = new byte[size];
             int r;
@@ -358,7 +367,7 @@ namespace FFXI.Memory.Engine
         }
 
         /// <summary>Chunked wildcard scan of a module's memory; returns absolute VAs of every match.</summary>
-        private static List<uint> FindPattern(IntPtr h, uint modBase, uint size, byte?[] pattern)
+        internal static List<uint> FindPattern(IntPtr h, uint modBase, uint size, byte?[] pattern)
         {
             var hits = new List<uint>();
             const int chunk = 0x100000;

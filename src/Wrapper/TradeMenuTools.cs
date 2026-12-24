@@ -33,14 +33,14 @@ namespace FFXI.Memory
         }
 
         /// <summary>
-        /// Provides access to the trade menu. Currently returns safe defaults (no data source located on the current game client).
+        /// Provides access to the window for trading with NPCs. Trades between players use a different window and are not covered.
         /// </summary>
         public class TradeMenuTools
         {
             private readonly IntPtr _instance;
 
             /// <summary>
-            /// Gets whether the trade menu is open. Currently returns <c>false</c> (no data source located on the current game client).
+            /// Gets whether the trade menu is open.
             /// </summary>
             public bool IsTradeMenuOpen
             {
@@ -60,7 +60,7 @@ namespace FFXI.Memory
             }
 
             /// <summary>
-            /// Reads the trade item at the specified slot. Currently returns a zeroed item (no data source located on the current game client).
+            /// Reads the trade item at the specified slot. All values are 0 for an empty slot or a closed window.
             /// </summary>
             /// <param name="index">Trade slot index (0..7).</param>
             /// <returns>A <see cref="TradeItem"/> describing the slot.</returns>
@@ -76,7 +76,7 @@ namespace FFXI.Memory
             }
 
             /// <summary>
-            /// Sets the trade item at the specified slot. Currently returns <c>false</c> (no data source located on the current game client).
+            /// Sets the trade item at the specified slot, or clears the slot when all values are 0. Fails while the window is closed.
             /// </summary>
             /// <param name="index">Trade slot index (0..7).</param>
             /// <param name="item">The item to place in the slot.</param>
@@ -87,7 +87,7 @@ namespace FFXI.Memory
             }
 
             /// <summary>
-            /// Sets up to eight trade slots from a list. Currently returns <c>false</c> (no data source located on the current game client).
+            /// Sets up to eight trade slots from a list, starting at slot 0. Slots after the end of the list keep their contents.
             /// </summary>
             /// <param name="items">List of items to place in the trade slots.</param>
             /// <returns><c>true</c> if all items were set; otherwise, <c>false</c>.</returns>

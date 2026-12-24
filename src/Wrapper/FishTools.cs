@@ -5,9 +5,9 @@ namespace FFXI.Memory
     public partial class EliteAPI
     {
         /// <summary>
-        /// Provides access to fishing minigame state. <see cref="HasFishOnLine"/> and <see cref="FightTime"/>
-        /// are live-verified on the current client; stamina and fish-id members return safe defaults
-        /// (no client-side data source located — fish identity is server-side until the catch).
+        /// Provides access to the fishing minigame. <see cref="HasFishOnLine"/> is live-verified on the current
+        /// client. The other values exist only while a fight runs and read 0 at any other time; their layout
+        /// comes from the client's code and has not been checked in game yet.
         /// </summary>
         public class FishTools
         {
@@ -25,7 +25,7 @@ namespace FFXI.Memory
             }
 
             /// <summary>
-            /// Gets or sets the fish stamina value. Currently returns 0 and ignores writes (no data source located on the current game client).
+            /// Gets or sets the stamina left of the hooked fish. Writes outside 0..<see cref="MaxStamina"/> are ignored.
             /// </summary>
             public int Stamina
             {
@@ -40,7 +40,7 @@ namespace FFXI.Memory
             }
 
             /// <summary>
-            /// Gets the maximum fish stamina. Currently returns 0 (no data source located on the current game client).
+            /// Gets the starting stamina of the hooked fish.
             /// </summary>
             public int MaxStamina
             {
@@ -51,9 +51,8 @@ namespace FFXI.Memory
             }
 
             /// <summary>
-            /// Gets the elapsed fish fight time in client update ticks (~30 per second, zeroed when
-            /// the fight starts and frozen at catch/escape). Writes are ignored (no setter located).
-            /// Divide by 30 for approximate seconds.
+            /// Gets or sets the time left in the fight, in 1/60 s, counting down (divide by 60 for seconds).
+            /// Earlier versions of this library returned the elapsed time instead.
             /// </summary>
             public short FightTime
             {
@@ -68,7 +67,7 @@ namespace FFXI.Memory
             }
 
             /// <summary>
-            /// Gets the first fish identifier. Currently returns 0 (no data source located on the current game client).
+            /// Gets the first identifying parameter of the hooked fish (movement frequency). Not an item id.
             /// </summary>
             public int Id1
             {
@@ -79,7 +78,7 @@ namespace FFXI.Memory
             }
 
             /// <summary>
-            /// Gets the second fish identifier. Currently returns 0 (no data source located on the current game client).
+            /// Gets the second identifying parameter of the hooked fish (damage per correct arrow). Not an item id.
             /// </summary>
             public int Id2
             {
@@ -90,7 +89,7 @@ namespace FFXI.Memory
             }
 
             /// <summary>
-            /// Gets the third fish identifier. Currently returns 0 (no data source located on the current game client).
+            /// Gets the third identifying parameter of the hooked fish (arrow delay). Not an item id.
             /// </summary>
             public int Id3
             {
@@ -101,7 +100,7 @@ namespace FFXI.Memory
             }
 
             /// <summary>
-            /// Gets the fourth fish identifier. Currently returns 0 (no data source located on the current game client).
+            /// Gets the fourth identifying parameter of the hooked fish (stamina regained per missed arrow). Not an item id.
             /// </summary>
             public int Id4
             {
@@ -121,7 +120,7 @@ namespace FFXI.Memory
             }
 
             /// <summary>
-            /// Triggers the fish-fight action. Currently does nothing (no data source located on the current game client).
+            /// Triggers the fish-fight action. Currently does nothing: the field the original library wrote has not been identified on the current client.
             /// </summary>
             public void FightFish()
             {
