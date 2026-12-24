@@ -25,7 +25,8 @@ namespace FFXI.Memory
             }
 
             /// <summary>
-            /// Gets or sets the stamina left of the hooked fish. Writes outside 0..<see cref="MaxStamina"/> are ignored.
+            /// Gets the stamina left of the hooked fish. Setting it has no effect: writes are refused, because the client
+            /// could free the fish record at the same moment.
             /// </summary>
             public int Stamina
             {
@@ -51,7 +52,8 @@ namespace FFXI.Memory
             }
 
             /// <summary>
-            /// Gets or sets the time left in the fight, in 1/60 s, counting down (divide by 60 for seconds).
+            /// Gets the time left in the fight, in 1/60 s, counting down (divide by 60 for seconds). Setting it has no
+            /// effect, as with <see cref="Stamina"/>.
             /// Earlier versions of this library returned the elapsed time instead.
             /// </summary>
             public short FightTime

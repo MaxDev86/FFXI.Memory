@@ -485,7 +485,13 @@ Window `query` (constructor Fx+0x14F300, vtable Fx+0x3363C8):
 - +0x38 question as font glyph numbers, +0x548 result, +0x53C callback
 
 Raw text: static buffer **Fx+0x48A2B8**, zero-terminated. Format: question, 0x07 0x0B, then options
-separated by 0x07, with the client's usual control codes inside. `DialogInfo` already parses this format.
+separated by 0x07, with control codes inside. `Engine.DialogText` splits it with the client's own rules:
+- A byte >= 0x80 is taken together with the byte after it. 0x7F starts a sequence of 2 bytes, or 3 when the
+  second byte is 34, 35, 36, 80, 84, 86, 8C or 92 (hex), or 4 when it is 38. A 0x07 or 0x0B inside is not a separator.
+- 0x1E and 0x1F are **not** special here, unlike in chat lines: a 0x07 after them does start a new option.
+- Empty options are numbered too.
+- Provenance: jump tables at Fx+0xB2838 and Fx+0xB28CC, byte tables at Fx+0xB284C and Fx+0xB28D8. The same in the
+  unpacked client and a saved memory image. Checked offline only.
 - Provenance: the event code at Fx+0xB2668 walks this buffer and fills the window. Address resolved by
   signature (`ClientAnchors.DialogTextPattern`, one hit at Fx+0xB26BA).
 - The client leaves out options masked off by the event, so the text can hold more options than +0x24
@@ -560,7 +566,7 @@ Fight elapsed timer (FishTools.FightTime until 2026-12-24, not used any more):
 - dword at **Fx+0x4890A8**: zeroed at fight start, +1 per update tick (~30/s),
   frozen at catch/escape. Verified: 258 ticks = 8.6s fight; 532 ticks = 17.7s.
 
-### Fish record (reads LIVE-VERIFIED 2026-12-24; writes not tested)
+### Fish record (reads LIVE-VERIFIED 2026-12-24; writes refused)
 
 **F = *(Fx+0x489098)**, a 0x38-byte heap record. The pointer is 0 outside a fight. The handler of incoming
 packet 0x0115 (Fx+0x9FD30) allocates and fills the record; the client frees it when the fight ends, so the
@@ -601,7 +607,8 @@ Fx+0x9FD46).
   during a fight.
 - `FightFish` is still a stub. The original wrote 2 at +0x14 of a second structure. A candidate is the fight
   state at Fx+0x489078 (-1..2, 2 = arrow shown), but nothing proves they are the same field.
-- Writes can race with the client freeing the record; the pointer is re-read immediately before each write.
+- Writes are refused: the client can free the record between our read and write, and the write would then
+  land in memory used for something else.
 
 Other observations from 2026-11-13:
 - Address Fx+0x15BD6C held 688 (Arrowwood Log) through entire sessions and never followed the catch;

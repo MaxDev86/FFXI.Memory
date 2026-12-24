@@ -42,19 +42,13 @@ namespace FFXI.Memory
                     return;
                 }
 
-                int num = rawDialog.IndexOf('\v');
-                if (num < 0)
+                string question;
+                List<string> options = Engine.DialogText.Split(rawDialog, out question);
+                Question = ChatTools.CleanChatLine(question);
+                if (options != null)
                 {
-                    Question = ChatTools.CleanChatLine(rawDialog); // no options
-                    return;
+                    Options.AddRange(options.Where(o => o.Length > 0).Select(ChatTools.CleanChatLine));
                 }
-
-                Question = ChatTools.CleanChatLine(rawDialog.Substring(0, Math.Max(0, num - 1)));
-                rawDialog.Substring(num + 1).Split(new string[1] { "\a" }, StringSplitOptions.RemoveEmptyEntries).ToList()
-                    .ForEach(delegate (string o)
-                    {
-                        Options.Add(ChatTools.CleanChatLine(o));
-                    });
             }
         }
 
@@ -149,16 +143,17 @@ namespace FFXI.Memory
                 {
                     return result;
                 }
-                int start = text.IndexOf('\v');
-                if (positions == null || start < 0)
+
+                string question;
+                List<string> all = Engine.DialogText.Split(text, out question);
+                if (all == null)
                 {
                     return result;
                 }
 
-                string[] all = text.Substring(start + 1).Split('\a');
                 foreach (int position in positions)
                 {
-                    if (position >= all.Length)
+                    if (position >= all.Count)
                     {
                         return new List<string>();
                     }

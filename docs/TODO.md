@@ -4,7 +4,7 @@ Planned work, roughly in priority order. Move entries to CHANGELOG.md when done.
 
 ## Open issues
 - Not live-tested: confirming an NPC trade filled by `SetTradeItem`, clearing a trade or
-  synthesis slot, writing fish stamina or time, and writing an entity's X/Y/Z.
+  synthesis slot, and writing an entity's X/Y/Z.
 - Instanced content: wrapper back-pointer (entity +A0) reads 0 for every entity
   in the wave battlefield, so wrapper-based targeting is fully passive there.
   First probe: SmokeTest "alive" before/after tab-targeting, normal zone vs
@@ -18,6 +18,7 @@ Planned work, roughly in priority order. Move entries to CHANGELOG.md when done.
   docs/windower-dependency.md.
 
 ## Still missing compared with EliteMMO.API
+- Writing fish stamina and time: refused until the fish record can be protected from being freed.
 - `FightFish`: target field not proven, see docs/maps.md "Fish record".
 - `GetString` / `GetStringIndex`, the on-screen text objects and `FlushCommands`: no source yet.
 - Auction house listings: left out by decision (docs/maps.md).

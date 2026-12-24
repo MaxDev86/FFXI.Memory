@@ -9,9 +9,9 @@ patches. All detour/patching code lives in FFXI.Hooks.
 ## Unreleased
 - 30 functions that did nothing now work, using addresses resolved at attach (docs/maps.md):
   event dialog, NPC trade, synthesis, selected item, quantity window, bazaar price, and fish
-  stamina, parameters and time. Checked against the client's code and saved memory snapshots;
-  live-verified, including a synthesis with an ingredient placed by the API, except for writing fish
-  values and confirming a filled NPC trade (docs/live-checks.md). `FightFish` remains a stub.
+  stamina, parameters and time (read-only). Checked against the client's code and saved memory snapshots;
+  live-verified, including a synthesis with an ingredient placed by the API, except for confirming a
+  filled NPC trade (docs/live-checks.md). Fish writes are refused; `FightFish` remains a stub.
 - Fixed `HasWeaponSkill`, `HasTrait` and `HasPetCommand`, which tested the wrong part of the
   ability mask. `HasWeaponSkill` in fact reported traits. `HasAbility` is unchanged.
 - Behaviour change: `Fish.FightTime` is the time left in 1/60 s, as in EliteMMO.API, instead of
@@ -20,7 +20,8 @@ patches. All detour/patching code lives in FFXI.Hooks.
   full-size bag) instead of 81 for every enabled bag, also for bags that are out of reach.
 - Behaviour change: `GetContainerCount` no longer counts the placeholder in slot 0, so it matches the number
   shown in game. Callers must not use it as a loop limit: items can be in any slot up to 80.
-- `DialogInfo` no longer throws on text without options.
+- `DialogInfo` no longer throws on text without options. Options are split with the client's own rules, so a
+  0x07 inside a two-byte character or control sequence no longer creates an extra option.
 - New `DialogTools.GetVisibleOptions()`: the options as shown on screen. The game can hide options, so
   `DialogIndex` does not always match `DialogInfo.Options` (seen live with a Survival Guide).
 - Read-only SmokeTest probes `known`, `bags` and `windows`, and `write-*` for the open window.

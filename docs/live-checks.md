@@ -34,8 +34,7 @@ synthesis slot (shown, then cancelled), all four refused with the windows closed
 with an ingredient placed by `write-craft`. An NPC trade filled by `write-trade` was shown correctly but has
 not been confirmed with an NPC. Nothing else is open here.
 
-Fish stamina and time can be written through the API, but there is no probe for that: a wrong result is sent
-to the server.
+Writing fish stamina and time is refused by the API (docs/maps.md, "Fish record"), so there is nothing to check.
 
 ## 3. First person
 

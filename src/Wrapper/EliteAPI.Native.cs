@@ -766,7 +766,7 @@ namespace FFXI.Memory
         }
 
         /// <summary>
-        /// Writes the stamina of the hooked fish (0..maximum). Fails outside a fight. Not yet live-verified.
+        /// Always refused and returns false: the client could free the fish record during the write.
         /// </summary>
         /// <param name="apiObject">The opaque instance handle.</param>
         /// <param name="stamina">Stamina value to write.</param>
@@ -797,7 +797,7 @@ namespace FFXI.Memory
         }
 
         /// <summary>
-        /// Writes the time left in the fight, in 1/60 s. Fails outside a fight. Not yet live-verified.
+        /// Always refused and returns false: the client could free the fish record during the write.
         /// </summary>
         /// <param name="apiObject">The opaque instance handle.</param>
         /// <param name="time">Fight time value to write.</param>
