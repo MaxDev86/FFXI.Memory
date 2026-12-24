@@ -30,10 +30,9 @@ These change a value in the open window. Nothing is confirmed until a key is pre
 Use cheap items. Stop if the window shows something other than what was written.
 
 Passed on 2026-12-24: shop quantity (three bought), bazaar price (listed), first trade slot and first
-synthesis slot (shown, then cancelled), and all four refused with the windows closed. Still open:
-
-- [ ] Confirm an NPC trade or synthesis whose slots were filled with `write-trade` / `write-craft`. This uses
-      up the items.
+synthesis slot (shown, then cancelled), all four refused with the windows closed, and a synthesis carried out
+with an ingredient placed by `write-craft`. An NPC trade filled by `write-trade` was shown correctly but has
+not been confirmed with an NPC. Nothing else is open here.
 
 Fish stamina and time can be written through the API, but there is no probe for that: a wrong result is sent
 to the server.

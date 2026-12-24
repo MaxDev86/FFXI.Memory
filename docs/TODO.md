@@ -3,8 +3,8 @@
 Planned work, roughly in priority order. Move entries to CHANGELOG.md when done.
 
 ## Open issues
-- Finish the open entries in docs/live-checks.md, then replace the remaining
-  "Not yet live-verified" notes in the XML docs and docs/maps.md with the result.
+- Not live-tested: confirming an NPC trade filled by `SetTradeItem`, clearing a trade or
+  synthesis slot, writing fish stamina or time, and writing an entity's X/Y/Z.
 - Instanced content: wrapper back-pointer (entity +A0) reads 0 for every entity
   in the wave battlefield, so wrapper-based targeting is fully passive there.
   First probe: SmokeTest "alive" before/after tab-targeting, normal zone vs

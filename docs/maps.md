@@ -470,8 +470,9 @@ SetTradeItem/SetCraftItem accept an all-zero slot (clear) or id 1..0xFFFE, bag i
 They do not check that the item really is at that bag position. None of the setters confirms a window.
 
 Live results (2026-12-24): the game displays every written value. A written shop quantity of 3 bought exactly
-three, and a written bazaar price was listed. Written trade and synthesis slots showed the item but were
-cancelled, so confirming them is untested, as is clearing a slot. All setters refused with the windows closed.
+three, a written bazaar price was listed, and a synthesis with one ingredient placed by SetCraftItem was
+carried out normally. A written trade slot showed the item but was cancelled, so confirming a trade is
+untested, as is clearing a slot. All setters refused with the windows closed.
 
 ## Event dialog (text, index and option count LIVE-VERIFIED 2026-12-24)
 
