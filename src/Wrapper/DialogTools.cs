@@ -144,6 +144,11 @@ namespace FFXI.Memory
                 var result = new List<string>();
                 int[] positions = Engine.Native.GetVisibleDialogOptions(_instance);
                 string text = GetDialogText();
+                int[] currentPositions = Engine.Native.GetVisibleDialogOptions(_instance);
+                if (positions == null || currentPositions == null || !positions.SequenceEqual(currentPositions))
+                {
+                    return result;
+                }
                 int start = text.IndexOf('\v');
                 if (positions == null || start < 0)
                 {
