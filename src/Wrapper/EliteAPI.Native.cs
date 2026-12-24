@@ -1106,20 +1106,20 @@ namespace FFXI.Memory
         }
 
         /// <summary>
-        /// Currently returns 0 (no data source located on the current game client).
+        /// Gets the camera view mode; 0 when it cannot be read.
         /// </summary>
         /// <param name="apiObject">The opaque instance handle.</param>
-        /// <returns>The player view mode.</returns>
+        /// <returns>0 = third person, 1 = first person.</returns>
         public static int GetPlayerViewMode(IntPtr apiObject)
         {
             return FFXI.Memory.Engine.Native.GetPlayerViewMode(apiObject);
         }
 
         /// <summary>
-        /// Currently returns false (no data source located on the current game client).
+        /// Switches the camera to first person.
         /// </summary>
         /// <param name="apiObject">The opaque instance handle.</param>
-        /// <param name="viewMode">View mode to set.</param>
+        /// <param name="viewMode">1 = first person. Other values are refused.</param>
         /// <returns>true on success; otherwise false.</returns>
         public static bool SetPlayerViewMode(IntPtr apiObject, int viewMode)
         {

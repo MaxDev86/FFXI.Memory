@@ -390,25 +390,27 @@ namespace FFXI.Memory.Engine
         public static bool SetXPosition(IntPtr apiObject, int index, float pos)
         {
             var inst = Get(apiObject);
-            return inst != null && DataSources.WritePositionFloat(inst, index, 0x48, pos);
+            return inst != null && DataSources.WritePositionFloat(inst, index, DataSources.WRAPPER_X, pos);
         }
 
         public static bool SetYPosition(IntPtr apiObject, int index, float pos)
         {
             var inst = Get(apiObject);
-            return inst != null && DataSources.WritePositionFloat(inst, index, 0x4C, pos);
+            return inst != null && DataSources.WritePositionFloat(inst, index, DataSources.WRAPPER_Y, pos);
         }
 
         public static bool SetZPosition(IntPtr apiObject, int index, float pos)
         {
             var inst = Get(apiObject);
-            return inst != null && DataSources.WritePositionFloat(inst, index, 0x50, pos);
+            return inst != null && DataSources.WritePositionFloat(inst, index, DataSources.WRAPPER_Z, pos);
         }
 
         public static bool SetHPosition(IntPtr apiObject, int index, float pos)
         {
             var inst = Get(apiObject);
-            return inst != null && DataSources.WritePositionFloat(inst, index, 0x54, pos);
+            // The client keeps headings within -pi..pi.
+            float heading = (float)Math.IEEERemainder(pos, 2 * Math.PI);
+            return inst != null && DataSources.WritePositionFloat(inst, index, DataSources.WRAPPER_H, heading);
         }
 
         // ---------- fish ----------
@@ -757,26 +759,24 @@ namespace FFXI.Memory.Engine
             return inst != null ? DataSources.ReadZone(inst) : 0;
         }
 
-        // Camera zoom float at Fx+0x456F2C (camera struct Fx+0x456EC0):
-        // 0.0 = third person fully zoomed out .. 8.0 = first person fully in
-        // (live-verified 2026-11-13 by zoom toggle; camera distance float at +0x68
-        // of the same struct reads ~1.75 third / ~0.25 first). Old DLL returned a
-        // 0/1 byte, so the getter normalizes to 0=third / 1=first.
+        // First-person flag, the byte the client's own camera key toggles and its movement
+        // code tests (see docs/maps.md, ViewMode). The old DLL used the same field.
         public static int GetPlayerViewMode(IntPtr apiObject)
         {
             var inst = Get(apiObject);
-            if (inst == null) return 0;
-            byte[] b = inst.Mem.Read(inst.Mem.FxBase + 0x456F2C, 4);
-            if (b == null) return 0;
-            return BitConverter.ToSingle(b, 0) >= 7.5f ? 1 : 0;
+            if (inst == null || inst.Mem.FirstPersonFlag == 0) return 0;
+            byte[] b = inst.Mem.Read(inst.Mem.FirstPersonFlag, 1);
+            return b != null && b[0] != 0 ? 1 : 0;
         }
 
-        // Setter not possible: the zoom float is re-derived from the game's input
-        // state every frame (verified live 2026-11-13: writes revert within a frame
-        // and never move the camera); the authoritative zoom-input field was not
-        // located. Old client wrote a mode byte via an addr_table pointer that is
-        // dead on the current client.
-        public static bool SetPlayerViewMode(IntPtr apiObject, int viewMode) { return false; }
+        // Only entering first person is supported: there the client's setter stores the flag
+        // and nothing else. Leaving also changes the player's wrapper and the field of view.
+        public static bool SetPlayerViewMode(IntPtr apiObject, int viewMode)
+        {
+            var inst = Get(apiObject);
+            if (inst == null || inst.Mem.FirstPersonFlag == 0 || viewMode != 1) return false;
+            return inst.Mem.Write(inst.Mem.FirstPersonFlag, new byte[] { 1 });
+        }
 
         public static int GetPlayerServerId(IntPtr apiObject)
         {

@@ -439,13 +439,39 @@ namespace FFXI.Memory.Engine
             return e != 0 && inst.Mem.Write(e + (uint)entOff, BitConverter.GetBytes(value));
         }
 
-        /// <summary>Position writes go through the warp/position struct: Q=*(E+0xA0); X at Q+0x48.</summary>
-        public static bool WritePositionFloat(Instance inst, int index, int qOff, float value)
+        // The client copies an entity's position from its wrapper object (Q=*(E+0xA0)) into the
+        // entity struct, so position writes go to the wrapper. See docs/maps.md, "Position setters".
+        public const int WRAPPER_X = 0x34;
+        public const int WRAPPER_Y = 0x38;
+        public const int WRAPPER_Z = 0x3C;
+        public const int WRAPPER_H = 0x48;
+        private const int WRAPPER_ENTITY = 0x70;
+        private const float MaxPositionLag = 5f;
+
+        /// <summary>
+        /// Writes one position float of an entity's wrapper object. The wrapper's neighbouring
+        /// fields are list pointers, and overwriting one crashes the client, so nothing is written
+        /// unless the wrapper points back to the entity and holds the entity's position.
+        /// </summary>
+        public static bool WritePositionFloat(Instance inst, int index, int wrapperOff, float value)
         {
+            if (float.IsNaN(value) || float.IsInfinity(value)) return false;
             uint e = EntityPtr(inst, index);
             if (e == 0) return false;
             uint q = inst.Mem.Read32(e + 0xA0);
-            return q != 0 && inst.Mem.Write(q + (uint)qOff, BitConverter.GetBytes(value));
+            if (q == 0) return false;
+
+            byte[] entity = inst.Mem.Read(e + 0x04, 12);
+            byte[] wrapper = inst.Mem.Read(q, WRAPPER_ENTITY + 4);
+            if (entity == null || wrapper == null) return false;
+            if (BitConverter.ToUInt32(wrapper, WRAPPER_ENTITY) != e) return false;
+            for (int i = 0; i < 12; i += 4)
+            {
+                float lag = BitConverter.ToSingle(wrapper, WRAPPER_X + i) - BitConverter.ToSingle(entity, i);
+                if (!(Math.Abs(lag) <= MaxPositionLag)) return false; // also rejects NaN
+            }
+
+            return inst.Mem.Write(q + (uint)wrapperOff, BitConverter.GetBytes(value));
         }
 
         /// <summary>Reads a null-terminated string from the game into lpBuffer (zeroed first).</summary>

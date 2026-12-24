@@ -7,6 +7,13 @@ Repo scope (user-set): read/write memory and CALL game functions only — never
 patches. All detour/patching code lives in FFXI.Hooks.
 
 ## Unreleased
+- `Player.ViewMode` reads the client's own first-person flag instead of a zoom value that
+  stays at "third person" after the camera key is used. Setting it to 1 now switches to
+  first person. The flag is located by signature; live verification is still pending.
+- Fixed a client crash: the position and heading setters wrote to the wrong fields of the
+  entity's wrapper object, and the heading overwrote its list pointer. Offsets now come from
+  the client's own code, and nothing is written unless the wrapper matches the entity.
+  Adds the read-only `SmokeTest <pid> position` probe. Heading is live-verified; X/Y/Z are not.
 - Chat feed works again: accepts the CurePlease3 addon's tokenised messages as well as the
   older format, and listens on loopback only.
 - Chat, menu-name and dialog text no longer throw on .NET 10; the 1252 and 932 code pages

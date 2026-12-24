@@ -185,6 +185,38 @@ class SmokeTest
             }
             catch (Exception e) { L("ability probe failed: " + e); return 2; }
         }
+        if (args.Length >= 2 && args[1].Equals("position", StringComparison.OrdinalIgnoreCase))
+        {
+            // position: read-only check of the offsets used by the position setters. Every
+            // entity/wrapper pair must agree while the character runs and turns.
+            try
+            {
+                using (var pApi = new EliteAPI(pid))
+                {
+                    object mem = GcTarget(TestInstance(pApi)).GetType().GetField("Mem").GetValue(GcTarget(TestInstance(pApi)));
+                    var read = mem.GetType().GetMethod("Read", new[] { typeof(uint), typeof(int) });
+                    for (int s = 0; s < 20; s++)
+                    {
+                        uint e = (uint)EliteAPI.GetEntityPointer(TestInstance(pApi), pApi.Entity.LocalPlayerIndex);
+                        var eb = e == 0 ? null : (byte[])read.Invoke(mem, new object[] { e, 0xA4 });
+                        uint q = eb == null ? 0 : BitConverter.ToUInt32(eb, 0xA0);
+                        var qb = q == 0 ? null : (byte[])read.Invoke(mem, new object[] { q, 0x74 });
+                        if (qb == null) L("position: entity or wrapper unavailable");
+                        else
+                            L(string.Format("wrapper->entity {0} | X {1:0.00}/{2:0.00} Y {3:0.00}/{4:0.00} Z {5:0.00}/{6:0.00} H {7:0.000}/{8:0.000} | next={9:X8}",
+                                BitConverter.ToUInt32(qb, 0x70) == e ? "OK" : "MISMATCH",
+                                BitConverter.ToSingle(qb, 0x34), BitConverter.ToSingle(eb, 0x04),
+                                BitConverter.ToSingle(qb, 0x38), BitConverter.ToSingle(eb, 0x08),
+                                BitConverter.ToSingle(qb, 0x3C), BitConverter.ToSingle(eb, 0x0C),
+                                BitConverter.ToSingle(qb, 0x48), BitConverter.ToSingle(eb, 0x18),
+                                BitConverter.ToUInt32(qb, 0x54)));
+                        System.Threading.Thread.Sleep(500);
+                    }
+                }
+                return 0;
+            }
+            catch (Exception ex) { L("position ex: " + ex); return 1; }
+        }
         if (args.Length >= 2 && args[1].Equals("facing", StringComparison.OrdinalIgnoreCase))
         {
             // facing: calibrates the heading convention. Prints player H/X/Y/Z and the

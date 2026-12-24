@@ -882,9 +882,9 @@ namespace FFXI.Memory
 
             /// <summary>
             /// Gets the camera view mode: 0 = third person, 1 = first person.
-            /// Derived from the camera zoom float (0.0 = zoomed out .. 8.0 = fully in).
-            /// The setter is a no-op on the current client (zoom is input-driven;
-            /// the writable zoom source was not located).
+            /// Read from the client's own first-person flag; 0 when it cannot be read.
+            /// Setting 1 switches to first person; other values are ignored. Read the value
+            /// back to confirm, as nothing is written when the flag was not located.
             /// </summary>
             public int ViewMode
             {

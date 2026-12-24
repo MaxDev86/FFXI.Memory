@@ -387,7 +387,7 @@ namespace FFXI.Memory
 
             /// <summary>
             /// Writes the entity's X world coordinate through the position sub-struct.
-            /// Live-verified on the current client.
+            /// Refused when the client layout is not the expected one. Not yet live-verified.
             /// </summary>
             /// <param name="index">Entity index in the client's entity array (0..2303).</param>
             /// <param name="pos">X coordinate to write.</param>
@@ -399,7 +399,7 @@ namespace FFXI.Memory
 
             /// <summary>
             /// Writes the entity's Y world coordinate through the position sub-struct.
-            /// Live-verified on the current client.
+            /// Refused when the client layout is not the expected one. Not yet live-verified.
             /// </summary>
             /// <param name="index">Entity index in the client's entity array (0..2303).</param>
             /// <param name="pos">Y coordinate to write.</param>
@@ -411,7 +411,7 @@ namespace FFXI.Memory
 
             /// <summary>
             /// Writes the entity's Z world coordinate through the position sub-struct.
-            /// Live-verified on the current client.
+            /// Refused when the client layout is not the expected one. Not yet live-verified.
             /// </summary>
             /// <param name="index">Entity index in the client's entity array (0..2303).</param>
             /// <param name="pos">Z coordinate to write.</param>
@@ -423,7 +423,7 @@ namespace FFXI.Memory
 
             /// <summary>
             /// Writes the entity's heading value through the position sub-struct.
-            /// Live-verified on the current client.
+            /// Refused when the client layout is not the expected one. Live-verified for the local player.
             /// </summary>
             /// <param name="index">Entity index in the client's entity array (0..2303).</param>
             /// <param name="pos">Heading value to write.</param>

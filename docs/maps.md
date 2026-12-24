@@ -95,7 +95,19 @@ Source: entity pointer array inline at gb+0x481CA0; E = element[index];
 LIVE-VERIFIED 2026-11-26: Carbuncle at entity index 2246/server ID 16914886 returned PetOwnerID 65507 (Player 1), matching incoming 0x068. Player 1 returned zero, and a full 2,303-slot scan found only Carbuncle with an owner ID. No memory writes were performed.
 
 Setters (from getter_semantics.md): SetSpeed -> WPM float E+0x15C;
-SetXPosition -> Q=*(E+0xA0), WPM float Q+0x48 (Y/Z/H presumably +0x4C/+0x50/+0x54).
+the position setters are described below.
+
+### Position setters
+Q=*(E+0xA0), the entity's wrapper object (see autotarget-research.md). Fields:
++0x34 X, +0x38 Y (height), +0x3C Z, +0x48 H, **+0x54 next wrapper in the list**, +0x70 E.
+
+- Provenance: the unpacked client's sync routine at Fx+0x8B22D copies Q+0x34/38/3C/48 to
+  E+0x04/08/0C/18. The old EliteAPI.dll SetHPosition (RVA 0x6ABC0) also writes Q+0x48.
+- Heading live-verified 2026-12-23 through EasyFarm (the character runs and acts without a
+  crash). X/Y/Z are NOT yet live-verified. `SmokeTest <pid> position` compares both sides without writing.
+- Earlier revisions wrote X/Y/Z/H to +0x48/4C/50/54: getter_semantics.md mislabels
+  SetHPosition as SetXPosition (RVA 0x6B4D8) and the rest was extrapolated. The heading
+  landed in the next pointer and crashed the client at Fx+0x82EA8 (dump, 2026-12-23).
 
 ## GetTargetInfo -> TargetInfo, 0x50 bytes
 
@@ -314,17 +326,24 @@ UI window objects live in the 0x2Axxxxxx arena; class vtable + 8-char name at +0
 Tools: SeqScan.exe (full-mem snapshot + u32/u16/u8 sequence intersect), EchoWatch.exe
 (/echo signaling via managed DLL chat feed), WindowEnum.exe.
 
-## ViewMode (GET live-verified 2026-11-13; SETTER impossible on current client)
-Camera struct at FFXiMain+0x456EC0 (ptr at +0x08 -> controller obj 0x2AA4xxxx):
-- +0x6C float = zoom steps: 0.0 = third person fully out .. 8.0 = first person fully in
-  (poll-verified: tracks wheel zoom live; intermediate scroll positions read 1..7).
-- +0x68 float = camera distance: ~1.75 third / ~0.25 first (display-only too).
-- GetPlayerViewMode returns (zoom >= 7.5) ? 1 : 0; old DLL returned a raw 0/1 byte
-  read at base+0x28 via addr_table (dead cluster on current client).
-- SETTER DEAD END (verified live): writing the zoom float reverts within a frame
-  and never moves the camera; the controller object at struct+0x08 has no zoom
-  target field; the input-side zoom state was not located. SetPlayerViewMode
-  returns false by design.
+## ViewMode
+First-person flag: byte at FFXiMain+0x489130, i.e. +0x28 of the AutoFollow state struct
+(1 = first person). Same field as the old EliteAPI.dll (`autofollow` P+0x28).
+- Provenance: in the unpacked client the camera-key handler at Fx+0xA5F92 calls the setter
+  at Fx+0xA8CC0 with the inverted byte; the movement code (Fx+0xA5E31, Fx+0xA6690) branches
+  on it.
+- Resolved at attach by the setter's signature (GameMemory.FirstPersonSetterPattern), no
+  fixed-offset fallback. Exactly one hit in the unpacked client, three module dumps and the
+  2026-12-23 crash dump, always at Fx+0x489130.
+- Dump evidence (2026-12-23): reads 1 in a session where numpad 5 had just been pressed,
+  0 in the other sessions with dumps. Live check of both states still pending.
+- SetPlayerViewMode(1) writes the flag, which is all the client's setter does on entry. The
+  key handler additionally sets the field of view (280.0 at *(Fx+0x457AAC)+0x2F8); that is
+  not replicated. 0 is refused: leaving also clears bit 2 of the player wrapper's +0xB2 and
+  restores the field of view. Write NOT yet live-verified.
+- Earlier revisions derived the mode from the float at Fx+0x456F2C (zoom steps 0..8, treated
+  as first person from 7.5). It read 0.0 in the session above although the flag was 1, so
+  callers that toggle until first person is reported kept flipping the view.
 
 ## CastBar (LIVE-VERIFIED 2026-11-13, Stoneskin cast polled 0.054 -> 1.000 linear ramp)
 The cast bar is the "gauge" UI window's fill element, in the same static UI-element
@@ -369,7 +388,8 @@ Two inline static structs (FFXiMain .bss, no pointer chase):
 - State struct FFXiMain+0x489108:
   +0x04 targetIndex u32, +0x08 targetId u32 (game ORs 0x04000000 into it at times when
   inactive; raw read returned, same as v8), +0x0C/10/14 small game-maintained vector,
-  +0x20 followIndex u32, +0x24 followId u32, +0x29 isFollowing byte (1/0).
+  +0x20 followIndex u32, +0x24 followId u32, +0x28 first-person camera byte (see
+  ViewMode), +0x29 isFollowing byte (1/0).
   Flag flips 1->0 within a second of follow breaking (user moved); followIndex/followId
   mirror targetIndex/targetId while active.
 - Destination struct FFXiMain+0x48712C (the auto-move waypoint; also used by manual

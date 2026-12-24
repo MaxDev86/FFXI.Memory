@@ -90,14 +90,21 @@ namespace FFXI.Memory.Engine
         public readonly uint BuffBlock;
         public readonly uint BuffReadyFlags;
 
+        /// <summary>
+        /// Absolute VA of the client's first-person camera flag (u8, 1 = first person), taken
+        /// from the client's own setter. 0 when the signature did not resolve uniquely.
+        /// </summary>
+        public readonly uint FirstPersonFlag;
+
         private GameMemory(int pid, IntPtr h, uint fx, uint lua, uint luaCtxRva,
             uint setTargetFn, uint targetObjGlobal, uint wrapListHead, uint pickerFn, uint dispatcherRetAddr,
-            uint buffBlock, uint buffReadyFlags)
+            uint buffBlock, uint buffReadyFlags, uint firstPersonFlag)
         {
             Pid = pid; Handle = h; FxBase = fx; LuaBase = lua; LuaCtxRva = luaCtxRva;
             SetTargetFn = setTargetFn; TargetObjGlobal = targetObjGlobal; WrapListHead = wrapListHead;
             PickerFn = pickerFn; DispatcherRetAddr = dispatcherRetAddr;
             BuffBlock = buffBlock; BuffReadyFlags = buffReadyFlags;
+            FirstPersonFlag = firstPersonFlag;
         }
 
         /// <summary>Win32 error from the last failed Attach; 0 on success, -1 when FFXiMain.dll was not found.</summary>
@@ -144,7 +151,7 @@ namespace FFXI.Memory.Engine
             ResolveBuffBlock(h, fx, fxSize, out uint buffBlock, out uint buffReadyFlags);
 
             return new GameMemory(pid, h, fx, lua, luaCtxRva, setTargetFn, targetObjGlobal, wrapListHead, pickerFn, dispatcherRetAddr,
-                buffBlock, buffReadyFlags);
+                buffBlock, buffReadyFlags, FindFirstPersonFlag(h, fx, fxSize));
         }
 
         // mov ebx, [ctxGlobal]; mov eax, [ebx+0x40]; cmp byte ptr [eax], 0
@@ -289,6 +296,39 @@ namespace FFXI.Memory.Engine
             0x25, null, null, null, null,
             0xC3,
         };
+
+        // First-person setter: stores its argument in the flag, then clears a bit on the local
+        // player's wrapper when the flag is now 0. Both operands name the flag. Unique in the
+        // unpacked client at Fx+0xA8CC0.
+        private static readonly byte?[] FirstPersonSetterPattern =
+        {
+            0x53,                                 // push ebx
+            0x8A, 0x5C, 0x24, 0x08,               // mov bl, [esp+8]
+            0xB9, null, null, null, null,         // mov ecx, managerGlobal
+            0x88, 0x1D, null, null, null, null,   // mov [flag], bl
+            0xE8, null, null, null, null,         // call getLocalPlayer
+            0x85, 0xC0,                           // test eax, eax
+            0x74, 0x11,                           // jz
+            0x8A, 0x0D, null, null, null, null,   // mov cl, [flag]
+            0x84, 0xC9,                           // test cl, cl
+            0x75, 0x07,                           // jnz
+            0x80, 0xA0, 0xB2, 0x00, 0x00, 0x00, 0xFB, // and byte ptr [eax+0xB2], 0xFB
+            0x8A, 0xC3,                           // mov al, bl
+            0x5B, 0xC3                            // pop ebx; ret
+        };
+
+        private static uint FindFirstPersonFlag(IntPtr h, uint fx, uint fxSize)
+        {
+            if (fxSize < 0x100000) return 0;
+            List<uint> hits = FindPattern(h, fx, fxSize, FirstPersonSetterPattern);
+            if (hits.Count != 1) return 0;
+            byte[] written = ReadRaw(h, hits[0] + 12, 4);
+            byte[] tested = ReadRaw(h, hits[0] + 27, 4);
+            if (written == null || tested == null) return 0;
+            uint flag = BitConverter.ToUInt32(written, 0);
+            if (flag != BitConverter.ToUInt32(tested, 0)) return 0;
+            return flag >= fx && flag < fx + fxSize ? flag : 0;
+        }
 
         private static void ResolveBuffBlock(IntPtr h, uint fx, uint fxSize,
             out uint buffBlock, out uint buffReadyFlags)
