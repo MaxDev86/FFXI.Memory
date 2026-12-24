@@ -282,7 +282,7 @@ namespace FFXI.Memory.Engine
         public static bool GetDialogString(IntPtr apiObject, byte[] lpBuffer, int size)
         {
             var inst = Get(apiObject);
-            if (lpBuffer == null || size <= 0 || DialogWindow(inst) == 0 || inst.Mem.Anchors.DialogText == 0) return false;
+            if (lpBuffer == null || lpBuffer.Length == 0 || size <= 0 || DialogWindow(inst) == 0 || inst.Mem.Anchors.DialogText == 0) return false;
             byte[] text = inst.Mem.Read(inst.Mem.Anchors.DialogText, ClientUi.DIALOG_TEXT_SIZE);
             int length = text != null ? Array.IndexOf(text, (byte)0) : -1;
             if (length <= 0) return false;
