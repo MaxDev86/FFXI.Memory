@@ -198,7 +198,8 @@ namespace FFXI.Memory.Engine
         /// <summary>Tests one native command id in the known-ability mask.</summary>
         public static bool HasNativeAbility(Instance inst, uint nativeId)
         {
-            return inst != null && BitTest(ReadMask(inst, ABILITY_MASK, ABILITY_MASK_SIZE), nativeId);
+            return inst != null && nativeId < ABILITY_MASK_SIZE * 8
+                && BitTest(ReadMask(inst, ABILITY_MASK, ABILITY_MASK_SIZE), nativeId);
         }
 
         /// <summary>spell mask 0x80 bytes at obj+0x3335C / ability mask at obj+ABILITY_MASK, obj=*(ctx+4)</summary>
