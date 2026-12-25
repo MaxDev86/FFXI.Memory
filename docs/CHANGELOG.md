@@ -7,6 +7,9 @@ Repo scope (user-set): read/write memory and CALL game functions only — never
 patches. All detour/patching code lives in FFXI.Hooks.
 
 ## Unreleased
+- New `ThirdParty.TrySetKey`: like `SetKey`, but reports when Windower's keyboard channel is unavailable or
+  busy. `SetKey`, `KeyDown`, `KeyUp` and `KeyPress` still drop the event silently, as in EliteMMO.API, so
+  a lost key-up could leave a key held. Checked against a simulated channel, not yet in game.
 - 30 functions that did nothing now work, using addresses resolved at attach (docs/maps.md):
   event dialog, NPC trade, synthesis, selected item, quantity window, bazaar price, and fish
   stamina, parameters and time (read-only). Checked against the client's code and saved memory snapshots;

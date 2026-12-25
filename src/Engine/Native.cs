@@ -1344,8 +1344,19 @@ namespace FFXI.Memory.Engine
 
         public static void SetKey(IntPtr apiObject, byte key, bool down)
         {
+            TrySetKey(apiObject, key, down, out _);
+        }
+
+        public static bool TrySetKey(IntPtr apiObject, byte key, bool down, out string error)
+        {
             var inst = Get(apiObject);
-            if (inst != null) Mmf.SetKey(inst.KbView, key, down);
+            if (inst == null)
+            {
+                error = "Game instance is unavailable";
+                return false;
+            }
+
+            return Mmf.TrySetKey(inst.KbView, key, down, out error);
         }
 
         public static void BlockInput(IntPtr apiObject, bool block)

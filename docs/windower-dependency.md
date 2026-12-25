@@ -39,6 +39,7 @@ Windower shared memory (dead without Windower):
 - `SendString` / `TrySendString` (all `/ma` `/ja` commands) — `WindowerMMFKeyboardHandler_<pid>`.
   The latter reports unavailable channels and the 100 ms busy timeout instead of silently
   dropping the command; the original void API remains for compatibility.
+- `SetKey` / `TrySetKey` (key presses) — the same section, with the same difference between the two.
 - Chat feed and console capture — `WindowerMMFTextHandler` / `WindowerMMFConsoleHandler_<pid>`
 
 Loader-independent (work on any client, incl. bare/Ashita):
