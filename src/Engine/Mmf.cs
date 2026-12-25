@@ -117,13 +117,30 @@ namespace FFXI.Memory.Engine
 
         public static void SetKey(IntPtr kb, byte key, bool down)
         {
-            if (kb == IntPtr.Zero) return;
-            if (!WaitReady(kb)) return;
+            TrySetKey(kb, key, down, out _);
+        }
+
+        public static bool TrySetKey(IntPtr kb, byte key, bool down, out string error)
+        {
+            error = null;
+            if (kb == IntPtr.Zero)
+            {
+                error = "Windower keyboard channel is unavailable";
+                return false;
+            }
+
+            if (!WaitReady(kb))
+            {
+                error = "Windower keyboard channel remained busy for 100 ms; key event was not queued";
+                return false;
+            }
+
             Marshal.WriteInt32(kb, 8, 1);                       // type = key
             Marshal.WriteByte(kb, 0x0C, key);
             Marshal.WriteByte(kb, 0x14, down ? (byte)1 : (byte)0);
             Marshal.WriteInt32(kb, 0, 1);                       // pending
             Marshal.WriteByte(kb, 4, 0);                        // busy
+            return true;
         }
 
         // ---------------- console channel ----------------

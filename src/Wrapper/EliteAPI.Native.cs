@@ -1703,6 +1703,8 @@ namespace FFXI.Memory
 
         /// <summary>
         /// Sends a key up/down event through the Windower shared-memory keyboard section.
+        /// The event is dropped without notice when the channel is unavailable or busy; use
+        /// <see cref="TrySetKey"/> to find out.
         /// Live-verified on the current client.
         /// </summary>
         /// <param name="apiObject">The opaque instance handle.</param>
@@ -1711,6 +1713,21 @@ namespace FFXI.Memory
         public static void SetKey(IntPtr apiObject, byte key, bool down)
         {
             FFXI.Memory.Engine.Native.SetKey(apiObject, key, down);
+        }
+
+        /// <summary>
+        /// Attempts to queue a key up/down event in the Windower shared-memory keyboard section.
+        /// Unlike <see cref="SetKey"/>, reports when the channel is unavailable or busy, so that a
+        /// key-up can be sent again instead of leaving the key held.
+        /// </summary>
+        /// <param name="apiObject">The opaque instance handle.</param>
+        /// <param name="key">Virtual key code.</param>
+        /// <param name="down">true for key-down; false for key-up.</param>
+        /// <param name="error">Reason the event was not queued; null on success.</param>
+        /// <returns>True only after the event has been written to the shared-memory channel.</returns>
+        public static bool TrySetKey(IntPtr apiObject, byte key, bool down, out string error)
+        {
+            return FFXI.Memory.Engine.Native.TrySetKey(apiObject, key, down, out error);
         }
 
         /// <summary>
