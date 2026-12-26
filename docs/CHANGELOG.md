@@ -7,6 +7,9 @@ Repo scope (user-set): read/write memory and CALL game functions only — never
 patches. All detour/patching code lives in FFXI.Hooks.
 
 ## Unreleased
+- Chat and dialog text keeps Japanese characters whose second byte looks like a control code, such as 方, 会
+  and 口. They were cut out or garbled together with their neighbours. Checked offline against every
+  Shift-JIS character, not yet in game.
 - New `ThirdParty.TrySetKey`: like `SetKey`, but reports when Windower's keyboard channel is unavailable or
   busy. `SetKey`, `KeyDown`, `KeyUp` and `KeyPress` still drop the event silently, as in EliteMMO.API, so
   a lost key-up could leave a key held. Checked against a simulated channel, not yet in game.
