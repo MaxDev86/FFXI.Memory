@@ -265,58 +265,37 @@ namespace FFXI.Memory
                 {
                     List<byte> list = new List<byte>();
                     byte[] bytes = Engine.GameText.Raw.GetBytes(line);
-                    int num = bytes.Length;
-                    for (int num2 = 0; num2 < num; num2++)
+                    int i = 0;
+                    while (i < bytes.Length)
                     {
-                        while (num2 < num)
+                        byte current = bytes[i];
+                        bool hasNext = i + 1 < bytes.Length;
+                        byte next = hasNext ? bytes[i + 1] : (byte)0;
+
+                        if (hasNext && IsControlPair(current, next))
                         {
-                            if ((bytes[num2] == 30 || bytes[num2] == 31) && num2 + 2 <= num)
-                            {
-                                num2 += 2;
-                                continue;
-                            }
-
-                            if (bytes[num2] == 239 && num2 + 2 <= num)
-                            {
-                                if (bytes[num2 + 1] == 39)
-                                {
-                                    list.Add(123);
-                                }
-
-                                if (bytes[num2 + 1] == 40)
-                                {
-                                    list.Add(125);
-                                }
-
-                                num2 += 2;
-                                continue;
-                            }
-
-                            if ((bytes[num2] == 127 && num2 + 2 <= num && bytes[num2 + 1] == 49) || (bytes[num2] == 129 && num2 + 2 <= num && bytes[num2 + 1] == 161) || (bytes[num2] == 129 && num2 + 2 <= num && bytes[num2 + 1] == 64) || (bytes[num2] == 135 && num2 + 2 <= num && bytes[num2 + 1] == 178) || (bytes[num2] == 135 && num2 + 2 <= num && bytes[num2 + 1] == 179))
-                            {
-                                num2 += 2;
-                                continue;
-                            }
-
-                            if (num2 + 2 <= num && (bytes[num2 + 1] == 252 || bytes[num2 + 1] == 251))
-                            {
-                                num2 += 2;
-                                continue;
-                            }
-
-                            if (bytes[num2] == 13 || bytes[num2] == 10 || bytes[num2] == 7)
-                            {
-                                list.Add(32);
-                                num2++;
-                                continue;
-                            }
-
-                            break;
+                            if (current == 0xEF && next == 0x27) list.Add((byte)'{');
+                            if (current == 0xEF && next == 0x28) list.Add((byte)'}');
+                            i += 2;
                         }
-
-                        if (num2 < num && bytes[num2] != 0)
+                        else if (IsTwoByteCharacter(bytes, i))
                         {
-                            list.Add(bytes[num2]);
+                            // Taken whole, because its second byte can look like a control code.
+                            list.Add(current);
+                            list.Add(next);
+                            i += 2;
+                        }
+                        else if ((next == 0xFB || next == 0xFC)
+                                 && (current < 0x20 || current == 0x7F || !IsTwoByteCharacter(bytes, i + 1)))
+                        {
+                            // Another control sequence, unless the next byte starts a character of its own.
+                            i += 2;
+                        }
+                        else
+                        {
+                            if (current == 0x0D || current == 0x0A || current == 0x07) list.Add((byte)' ');
+                            else if (current != 0) list.Add(current);
+                            i++;
                         }
                     }
 
@@ -334,6 +313,39 @@ namespace FFXI.Memory
                 {
                     return line;
                 }
+            }
+
+            /// <summary>
+            /// Whether two bytes are a colour change (0x1E, 0x1F), an auto-translation brace or icon (0xEF), or a prompt
+            /// or symbol that is left out of the text.
+            /// </summary>
+            private static bool IsControlPair(byte first, byte second)
+            {
+                switch (first)
+                {
+                    case 0x1E:
+                    case 0x1F:
+                    case 0xEF:
+                        return true;
+                    case 0x7F:
+                        return second == 0x31;
+                    case 0x81:
+                        return second == 0xA1 || second == 0x40;
+                    case 0x87:
+                        return second == 0xB2 || second == 0xB3;
+                    default:
+                        return false;
+                }
+            }
+
+            /// <summary>Whether a two-byte Shift-JIS character starts at the index.</summary>
+            private static bool IsTwoByteCharacter(byte[] bytes, int index)
+            {
+                if (index + 1 >= bytes.Length) return false;
+                byte first = bytes[index];
+                byte second = bytes[index + 1];
+                return ((first >= 0x81 && first <= 0x9F) || (first >= 0xE0 && first <= 0xFC))
+                       && second >= 0x40 && second != 0x7F && second <= 0xFC;
             }
         }
     }
