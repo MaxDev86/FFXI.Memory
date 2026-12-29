@@ -21,7 +21,10 @@ Each run overwrites `SmokeTest.log` next to the executable. Copy it if a check f
 
 Passed on 2026-12-24 (BRD with NIN sub): weapon skills, abilities and traits including a weapon swap, bag
 sizes and item counts, dialogs including a hidden option, NPC trade (one slot), synthesis, item description,
-quantity, fishing (eleven fights), and pet commands on PUP, SMN and BST. Nothing is open here.
+quantity, fishing (eleven fights), and pet commands on PUP, SMN and BST. Nothing else is open here.
+
+Open: the 18th alliance member (added 2026-12-28). In an alliance whose third party has six members, run
+`& $st <pid> party` and check that `member#17` shows the right name, ID, HP and entity slot.
 
 
 ## 2. Writing

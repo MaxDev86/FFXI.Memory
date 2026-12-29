@@ -872,7 +872,7 @@ namespace FFXI.Memory.Engine
                     for (int i = p * 6; i < p * 6 + 6; i++)
                     {
                         int rec = 0x04 + i * DataSources.PARTY_RECORD;
-                        if (rec + 0x77 <= party.Length && party[rec + 0x76] != 0) count++;
+                        if (rec + DataSources.PARTY_RECORD_USED <= party.Length && party[rec + 0x76] != 0) count++;
                     }
                 }
                 bool hasLeader = BitConverter.ToUInt32(b, 0x04 + p * 4) != 0;

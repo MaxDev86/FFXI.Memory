@@ -20,6 +20,8 @@ LIVE CORRECTIONS (2024-11-12, verified against running client):
 ## GetPartyMembers -> PartyMember[18], 56 bytes each (verified vs live data)
 
 Source: party block 0x8B8 bytes inline at gb+0x664C90; record(i) at +0x04+i*0x7C.
+The block ends 4 bytes before the nominal end of record 17 (0x840 + 0x7C = 0x8BC), so bounds checks must
+use the bytes actually read (through +0x76), not the record size.
 
 | out off | field            | source            |
 |---------|------------------|-------------------|
