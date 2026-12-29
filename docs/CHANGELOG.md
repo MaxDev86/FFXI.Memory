@@ -7,6 +7,9 @@ Repo scope (user-set): read/write memory and CALL game functions only — never
 patches. All detour/patching code lives in FFXI.Hooks.
 
 ## Unreleased
+- Fixed `GetPartyMembers` and `GetPartyMember`, which always returned an empty 18th alliance member. The last
+  record ends 4 bytes past the party block, and the bounds check required all of it although no field is that
+  far back. `GetAllianceInfo` already counted that member. Checked offline, not yet in game.
 - Chat and dialog text keeps Japanese characters whose second byte looks like a control code, such as 方, 会
   and 口. They were cut out or garbled together with their neighbours. Checked offline against every
   Shift-JIS character, not yet in game.

@@ -17,6 +17,12 @@ namespace FFXI.Memory.Engine
         public const int PARTY_RECORD = 0x7C;
         public const int PARTY_COUNT = 18;
 
+        /// <summary>
+        /// Bytes of a member record that are read, through Active at +0x76. The block ends 4 bytes before the
+        /// nominal end of the last record, so requiring PARTY_RECORD bytes would drop the 18th member.
+        /// </summary>
+        public const int PARTY_RECORD_USED = 0x77;
+
         public static byte[] ReadPartyBlock(Instance inst)
         {
             return inst.Mem.Read(inst.Mem.FxBase + Instance.PARTY_BLOCK, 0x8B8);
@@ -406,7 +412,7 @@ namespace FFXI.Memory.Engine
         public static void BuildPartyMember(byte[] block, int i, byte[] o, int outOff)
         {
             int rec = 0x04 + i * PARTY_RECORD;
-            if (block == null || rec + PARTY_RECORD > block.Length) return;
+            if (block == null || rec + PARTY_RECORD_USED > block.Length) return;
             o[outOff + 0] = block[rec];                 // Index
             o[outOff + 1] = (byte)i;                    // MemberNumber
             Array.Copy(block, rec + 2, o, outOff + 2, 18);   // Name
