@@ -36,7 +36,7 @@ That is all — every class, property and method keeps its original name and sig
 
 ## Requirements
 
-- x86 process (the FFXI client is 32-bit; the library is compiled x86-only)
+- Windows x64, .NET 10. The library works in 32-bit and 64-bit programs; the FFXI client itself is 32-bit
 - Consumers: **.NET 10** (`net10.0-windows`)
 - Building from source: .NET 10 SDK (`dotnet build FFXI.Memory.sln`)
 - Current retail FFXI client (offsets are version-specific)
