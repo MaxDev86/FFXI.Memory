@@ -58,7 +58,7 @@ namespace FFXI.Memory
                 List<PartyMember> list = new List<PartyMember>();
                 for (int i = 0; i < 18; i++)
                 {
-                    PartyMember item = (PartyMember)Marshal.PtrToStructure(new IntPtr(intPtr.ToInt32() + i * Marshal.SizeOf(typeof(PartyMember))), typeof(PartyMember));
+                    PartyMember item = (PartyMember)Marshal.PtrToStructure(IntPtr.Add(intPtr, i * Marshal.SizeOf(typeof(PartyMember))), typeof(PartyMember));
                     list.Add(item);
                 }
 
@@ -81,7 +81,7 @@ namespace FFXI.Memory
 
                 IntPtr intPtr = Marshal.AllocHGlobal(array.Length);
                 Marshal.Copy(array, 0, intPtr, array.Length);
-                PartyMember result = (PartyMember)Marshal.PtrToStructure(new IntPtr(intPtr.ToInt32() + index * Marshal.SizeOf(typeof(PartyMember))), typeof(PartyMember));
+                PartyMember result = (PartyMember)Marshal.PtrToStructure(IntPtr.Add(intPtr, index * Marshal.SizeOf(typeof(PartyMember))), typeof(PartyMember));
                 Marshal.FreeHGlobal(intPtr);
                 return result;
             }

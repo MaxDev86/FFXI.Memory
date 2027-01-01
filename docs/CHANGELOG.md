@@ -7,6 +7,9 @@ Repo scope (user-set): read/write memory and CALL game functions only — never
 patches. All detour/patching code lives in FFXI.Hooks.
 
 ## Unreleased
+- The library is no longer x86-only: 32-bit and 64-bit programs can both use it. `GetPartyMembers` and
+  `GetPartyMember` no longer fail in a 64-bit program. SmokeTest is now 64-bit and needs the x64 .NET 10
+  runtime. Checked against a 32-bit test process, not yet in game.
 - Fixed `GetPartyMembers` and `GetPartyMember`, which always returned an empty 18th alliance member. The last
   record ends 4 bytes past the party block, and the bounds check required all of it although no field is that
   far back. `GetAllianceInfo` already counted that member. Checked offline, not yet in game.

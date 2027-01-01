@@ -11,7 +11,7 @@ Windower running, character logged in, and an **administrator** terminal in the 
 ```powershell
 Get-Process pol | Select-Object Id, MainWindowTitle     # find the pid
 dotnet build FFXI.Memory.sln -c Release
-$st = ".\test\bin\Release\net10.0-windows\win-x86\SmokeTest.exe"
+$st = ".\test\bin\Release\net10.0-windows\win-x64\SmokeTest.exe"
 & $st <pid> known
 ```
 
@@ -25,6 +25,11 @@ quantity, fishing (eleven fights), and pet commands on PUP, SMN and BST. Nothing
 
 Open: the 18th alliance member (added 2026-12-28). In an alliance whose third party has six members, run
 `& $st <pid> party` and check that `member#17` shows the right name, ID, HP and entity slot.
+
+Open: 64-bit programs (added 2027-01-01). SmokeTest is now 64-bit, so these runs check it: `& $st <pid>` attaches
+and shows the right character, zone and buffs, and `& $st <pid> party` shows the right members. Then check one
+action that calls a game function: `& $st <pid> settarget=<index>` with a nearby entity. It changes the target
+in game.
 
 
 ## 2. Writing
